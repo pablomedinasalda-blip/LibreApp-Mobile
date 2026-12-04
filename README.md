@@ -272,7 +272,7 @@ Cubre: validación local del formulario, 422, 429 con `Retry-After`, sin conexi�
 
 ### Pendiente contra producción
 
-- **Login real con cuentas `admin` y `reader`:** bloqueado por el error 500 de `personal_access_tokens` (ver «Limitaciones»). Cuando se corrija, se valida con `python scripts/probar_autenticacion.py admin|reader` y desde la app.
+- **Login real con cuentas `admin` y `reader`:** bloqueado porque falta la tabla `personal_access_tokens` en la base de datos de producción (ver «Limitaciones»). Cuando se corrija, se valida con `python scripts/probar_autenticacion.py admin|reader` y desde la app.
 - **Restauración de sesión, `401` real y `POST /logout`** con un token de producción.
 - **Sincronización web ↔ móvil** de datos.
 
@@ -357,7 +357,7 @@ Contrato verificado contra el código del backend (`main` en `ae60a7d`, 2026-12-
 
 - **Autores:** no existe `/authors` en la API (producción responde 404). La gestión de autores solo está en la web. Para crear un libro se necesita `author_id`, y desde el móvil los autores solo se conocen a través de los libros ya existentes (`author: {id, name}`).
 - **Registro de usuarios:** no hay endpoint de registro; los campos `documento` y `telefono` del usuario no se exponen en la API.
-- **Token inválido en producción (500):** cualquier token con formato válido que no existe responde **500** en lugar de 401, en todas las rutas protegidas. El fallo ocurre exactamente cuando Sanctum consulta la tabla `personal_access_tokens` (causa probable: la migración de esa tabla no se ha aplicado en producción, pendiente de confirmar en los logs de Render). Mientras tanto, si `GET /me` responde 500 al reabrir la app, se ofrece reintentar o cerrar sesión en lugar de suponer que el token es inválido.
+- **Token inválido en producción (500):** cualquier token con formato válido que no existe responde **500** en lugar de 401, en todas las rutas protegidas. El fallo ocurre exactamente cuando Sanctum consulta la tabla `personal_access_tokens` (**causa confirmada** en los logs de Render el 2026-12-04: `SQLSTATE[42S02] ... Table 'libreapp.personal_access_tokens' doesn't exist`; la migración `2026_11_30_011044_create_personal_access_tokens_table` no se ha aplicado en producción y el despliegue no ejecuta migraciones). Mientras tanto, si `GET /me` responde 500 al reabrir la app, se ofrece reintentar o cerrar sesión en lugar de suponer que el token es inválido.
 - **Fechas:** `loan_date`, `due_date` y `return_date` se serializan como fecha-hora ISO (`AAAA-MM-DDT00:00:00.000000Z`), no como `AAAA-MM-DD`.
 - **Errores de reglas de préstamo:** devuelven **422**, no 409:
   - máximo 3 préstamos: `errors.loan`;
