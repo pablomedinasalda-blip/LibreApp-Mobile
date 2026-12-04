@@ -1,0 +1,27 @@
+[project]
+name = "libreapp-mobile"
+version = "1.0.0"
+description = "Aplicación móvil de LibreApp — Biblioteca Virtual (Python + Flet)"
+requires-python = ">=3.10"
+dependencies = [
+    "flet==1.1.4",
+    "flet-charts==1.1.4",
+    "flet-secure-storage==1.1.4",
+    "httpx==0.29.0",
+]
+
+[tool.flet]
+org = "website.libreapp"
+product = "LibreApp"
+company = "LibreApp"
+copyright = "LibreApp Biblioteca Virtual"
+
+[tool.flet.app]
+path = "."
+
+[tool.flet.android]
+# La app consume la API de producción por HTTPS.
+permission."android.permission.INTERNET" = true
+
+[tool.flet.android.splash]
+color = "#172b4d"

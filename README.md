@@ -250,61 +250,121 @@ Menú por rol (la API sigue siendo la que autoriza cada operación):
 
 | `admin` | `reader` |
 |---|---|
-| Dashboard · Libros · Registrar libro · Categorías · Préstamos · Departamentos | Dashboard · Catálogo · Categorías · Mis préstamos · Departamentos |
+| Dashboard · Libros · Autores · Categorías · Préstamos · Departamentos | Dashboard · Catálogo · Categorías · Mis préstamos · Departamentos |
 
-## Estado de las pruebas
+## Módulos
 
-### Verificado con API simulada (sin conexión a producción)
+| Módulo | Administrador | Lector |
+|---|---|---|
+| **Dashboard** | Indicadores globales, libros por categoría (barras), préstamos por estado (circular), préstamos por mes (líneas), préstamos y libros recientes. Las tarjetas llevan al módulo correspondiente. | Sus préstamos por estado, límite de 3 préstamos, próximas devoluciones con días restantes y vencidos |
+| **Libros / Catálogo** | Tabla paginada con orden en el servidor, búsqueda, filtros (categoría, autor, estado, disponibilidad), crear/editar con portada (JPG, PNG o WEBP de hasta 2 MB) y eliminar | Cuadrícula con portada firmada, búsqueda, filtros, detalle y solicitud de préstamo con avisos de disponibilidad y del límite |
+| **Autores** | CRUD con búsqueda y número de libros; no se elimina un autor con libros (409) | — |
+| **Categorías** | CRUD, slug automático, libros por categoría y gráficos de barras y circular | Consulta, gráficos y libros de cada categoría |
+| **Préstamos** | Filtros en el servidor (texto, estado, usuario, categoría, rango de fechas por campo), ordenación, aprobar, rechazar, registrar devolución e historial | Sus préstamos: solicitar, editar notas o eliminar mientras está pendiente, eliminar rechazados e historial |
+| **Departamentos** | Búsqueda, orden y detalle | Igual |
 
-`tests/prueba_flujo_autenticacion.py` abre la app real de Flet y recorre el flujo de sesión contra un transporte HTTP **simulado** que reproduce las respuestas de `AuthController`. Usa cuentas ficticias que solo existen dentro de la simulación y una clave propia del almacenamiento seguro, así que no afecta a la sesión real.
+Comportamiento común:
+
+- Los errores 422 aparecen junto a cada campo del formulario; 403, 404 y 409 se muestran con el mensaje del servidor traducido.
+- Después de cada operación se recarga la vista afectada, así que tablas, tarjetas y gráficos muestran el estado real del servidor.
+- Los préstamos vencidos los marca el backend (comando `loans:mark-overdue` y un middleware que lo ejecuta como máximo cada 10 minutos, compatible con Render Free). Cada cambio de estado queda en el historial (`/loans/{id}/events`).
+- La interfaz se adapta a escritorio (menú lateral) y a móvil (menú inferior y diseño de una columna).
+
+## Pruebas
 
 ```bash
-python tests/prueba_flujo_autenticacion.py      # resultado esperado: 17/17 comprobaciones correctas
+pip install -r requirements-dev.txt
 ```
 
-Cubre: validación local del formulario, 422, 429 con `Retry-After`, sin conexión, login `admin` y `reader` con su menú, token en almacenamiento seguro, restauración con `GET /me`, 401 en ruta protegida, 500 al restaurar y cierre de sesión.
+| Prueba | Qué cubre | Backend | Resultado |
+|---|---|---|---|
+| `pytest` (`tests/test_unitarias.py`) | Traducción de mensajes, fechas, validaciones, modelos y cliente HTTP simulado (401, 403, 404, 409, 422, 429, 500, sin conexión, filtros y portada multipart) | Ninguno | 22/22 |
+| `pytest -m integration` (`tests/test_integracion_api.py`) | Permisos por rol, 401 sin token, CRUD de autores, categorías y libros, filtros, orden y paginación, ciclo completo del préstamo con historial, rechazo, límite de 3 préstamos y dashboard | Local | 9/9 |
+| `tests/prueba_interfaz_modulos.py` | La app real de Flet usada como un usuario: validaciones junto al campo, 422 del servidor, 409, CRUD desde formularios, solicitud y aprobación de préstamos, historial y actualización del dashboard | Local | 15/15 |
+| `tests/prueba_flujo_autenticacion.py` | Flujo de sesión completo (login, restauración, 401, 429, sin conexión, cierre) | Simulado | 17/17 |
+| `scripts/probar_autenticacion.py admin\|reader` | Login real por perfil con lecturas y revocación del token | Producción | Correcto con ambos perfiles |
+| `scripts/probar_sincronizacion.py [--con-web]` | Sincronización web ↔ móvil, portada firmada y préstamo entre roles; limpia lo que crea | Producción o local | 24/24 en local (con S3 local) |
 
-### Verificado contra producción (sin credenciales)
+Las pruebas de integración y de interfaz **crean registros**, así que se niegan a ejecutarse contra producción. Usan una copia local del backend:
 
-- `GET /departamentos` responde 200.
-- `POST /login` con datos incompletos o credenciales falsas responde 422.
-- Las rutas protegidas sin token responden 401.
+```bash
+export LIBREAPP_TEST_API_URL=http://127.0.0.1:8080/api/v1
+export LIBREAPP_TEST_ADMIN_EMAIL=... LIBREAPP_TEST_ADMIN_PASSWORD=...
+export LIBREAPP_TEST_READER_EMAIL=... LIBREAPP_TEST_READER_PASSWORD=...
+python -m pytest -m integration
+python tests/prueba_interfaz_modulos.py
+```
 
-### Pendiente contra producción
+`scripts/probar_sincronizacion.py` sí está pensado para producción: pide las credenciales sin mostrarlas, usa el prefijo `PRUEBA-SYNC` y elimina al terminar el préstamo, el libro (con su portada del bucket), la categoría y el autor que creó.
 
-- **Login real con cuentas `admin` y `reader`:** bloqueado porque falta la tabla `personal_access_tokens` en la base de datos de producción (ver «Limitaciones»). Cuando se corrija, se valida con `python scripts/probar_autenticacion.py admin|reader` y desde la app.
-- **Restauración de sesión, `401` real y `POST /logout`** con un token de producción.
-- **Sincronización web ↔ móvil** de datos.
+## Generar el APK de Android
+
+La configuración está en `pyproject.toml` (identificador `website.libreapp.libreapp`, permiso `INTERNET`, color de la pantalla de inicio). La primera vez, Flet descarga Flutter, el JDK y el SDK de Android (unos 4 GB):
+
+```bash
+source .venv/bin/activate
+flet build apk --yes
+# Resultado: build/apk/LibreApp.apk
+```
+
+Instalación en un dispositivo con depuración USB activada: `adb install -r build/apk/LibreApp.apk`.
+
+- El APK usa la API de producción (`config.PRODUCTION_API_URL`).
+- El token se guarda en el almacén seguro de Android (Keystore) mediante `flet-secure-storage`.
+- La tipografía Figtree va dentro del APK (`assets/fonts/`).
+- Los gráficos usan `flet-charts`, que se empaqueta como extensión de Flutter.
+
+### Verificación en Android (2026-12-04)
+
+APK de 147 MB (`arm64-v8a`, `armeabi-v7a`, `x86_64`; `minSdk` de Flet, `targetSdk` 36) probado en un emulador Android 15 (API 35, Pixel 6):
+
+- La versión de producción abre la pantalla de inicio de sesión con Figtree y el diseño de la web.
+- Una variante de prueba apuntada a la copia local del backend (con S3 local) recorrió el flujo completo sin errores en `logcat`:
+  - login de administrador;
+  - dashboard con los gráficos de barras, circular y de líneas;
+  - sesión restaurada tras cerrar y reabrir la app (token en el almacén seguro);
+  - tabla de libros;
+  - alta de un libro con portada elegida en el selector de archivos de Android;
+  - cierre de sesión con confirmación;
+  - login de lector con su menú;
+  - catálogo con portadas firmadas;
+  - solicitud de préstamo (queda `pending` con su evento `created`) y «Mis préstamos».
+
+No se ha probado en un teléfono físico. Para validar el APK de producción con cuentas reales, basta con instalarlo e iniciar sesión.
 
 ## Estructura del proyecto
 
 ```text
 LibreApp-Mobile/
-├── main.py                    # Punto de entrada: navegación, tema y servicios
+├── main.py                    # Punto de entrada: sesión, navegación y tema
 ├── config.py                  # URL de la API, timeout y claves de almacenamiento
 ├── models.py                  # Modelos según los Resources de la API
 ├── validators.py              # Validaciones locales de formularios
-├── requirements.txt
+├── pyproject.toml             # Configuración de flet build (APK)
+├── requirements.txt · requirements-dev.txt · pytest.ini
 ├── scripts/
-│   └── probar_autenticacion.py # Prueba de login por perfil contra la API real (sin guardar credenciales)
-├── tests/
-│   └── prueba_flujo_autenticacion.py # Flujo de sesión completo con API simulada
+│   ├── probar_autenticacion.py   # Login real por perfil (sin guardar credenciales)
+│   └── probar_sincronizacion.py  # Sincronización web ↔ móvil con limpieza
+├── tests/                     # Unitarias, integración, interfaz y flujo de sesión
 ├── services/
-│   ├── __init__.py            # Services: agrupa un único ApiClient
-│   ├── api_client.py          # Cliente HTTP central y errores HTTP
-│   ├── auth_service.py        # /login, /me, /logout y restauración de sesión
-│   ├── session_store.py       # Token en almacenamiento seguro
-│   ├── books_service.py       # /books
+│   ├── api_client.py          # Cliente HTTP central, errores y traducción de mensajes
+│   ├── messages.py            # Mensajes de la API en español
+│   ├── pagination.py          # Descarga de todas las páginas de un listado
+│   ├── auth_service.py · session_store.py
+│   ├── books_service.py       # /books (con portada multipart)
+│   ├── authors_service.py     # /authors
 │   ├── categories_service.py  # /categories
-│   ├── loans_service.py       # /loans y approve/reject/return
+│   ├── loans_service.py       # /loans, acciones e historial
+│   ├── users_service.py       # /users (solo administrador)
 │   ├── dashboard_service.py   # /resumen
 │   └── departments_service.py # /departamentos
 ├── ui/
-│   ├── components.py          # Componentes visuales reutilizables (menú, tarjetas, botones...)
-│   ├── theme.py               # Sistema visual: colores, tipografía, medidas y temas
-│   └── screens/               # Una pantalla por módulo (login, error de sesión, ...)
-├── assets/fonts/              # Figtree (tipografía de la web) y su licencia OFL
-└── .vscode/                   # Configuración de ejecución en VS Code
+│   ├── theme.py · components.py   # Sistema visual de LibreApp Web
+│   ├── widgets.py             # Tablas, formularios, filtros y gráficos reutilizables
+│   ├── formatting.py          # Fechas y números en formato local
+│   ├── navigation.py          # Secciones y menú por rol
+│   └── screens/               # Una pantalla por módulo
+└── assets/fonts/              # Figtree y su licencia OFL
 ```
 
 ### Capas de la app
@@ -312,19 +372,7 @@ LibreApp-Mobile/
 - **Vista (`ui/`)**: pantallas y controles Flet. Nunca hacen HTTP directamente.
 - **Servicios (`services/`)**: un servicio por entidad. Todos comparten un único `ApiClient`.
 - **Modelos (`models.py`)**: dataclasses construidas a partir del JSON de la API.
-- **`ApiClient`**:
-  - Añade `Accept: application/json` y `Authorization: Bearer <token>`.
-  - Traduce cada error a una excepción con un mensaje en español:
-    - `401` → `UnauthorizedError`
-    - `403` → `ForbiddenError`
-    - `404` → `NotFoundError`
-    - `409` → `ConflictError`
-    - `422` → `ValidationError` (con `errors` por campo)
-    - `429` → `TooManyRequestsError`
-    - `503` → `ServiceUnavailableError`
-    - `5xx` → `ServerError`
-    - Tiempo de espera agotado → `RequestTimeoutError`
-    - Sin conexión → `ConnectionFailedError`
+- **`ApiClient`**: añade `Accept: application/json` y `Authorization: Bearer <token>`, y convierte cada error en una excepción con mensaje en español: `401` `UnauthorizedError`, `403` `ForbiddenError`, `404` `NotFoundError`, `409` `ConflictError`, `422` `ValidationError` (con errores por campo), `429` `TooManyRequestsError`, `503` `ServiceUnavailableError`, `5xx` `ServerError`, tiempo agotado `RequestTimeoutError` y sin conexión `ConnectionFailedError`.
 
 ## Indicaciones para el desarrollo
 
@@ -334,41 +382,29 @@ LibreApp-Mobile/
 - Antes de hacer commit, revisa `git status` y no incluyas `.env`, tokens ni credenciales.
 - Los mensajes de commit se escriben en español y en modo descriptivo.
 
-## Contrato de la API y limitaciones conocidas
+## Contrato de la API
 
-Contrato verificado contra el código del backend (`main` en `ae60a7d`, 2026-12-02) y contra la API de producción (2026-12-04).
-
-### Endpoints (`/api/v1`)
+Contrato del backend en `main` (PR #7, desplegado en producción el 2026-12-04).
 
 | Método | Ruta | Acceso |
 |---|---|---|
 | POST | `/login` | Público (5 intentos/minuto) |
 | GET | `/departamentos` | Público |
 | POST | `/logout` · GET `/me` · GET `/resumen` | Autenticado |
-| GET / POST | `/books` | Autenticado · crear solo `admin` |
-| GET / PUT / PATCH / DELETE | `/books/{id}` | Lector solo ve libros activos · escritura `admin` |
-| GET / POST | `/categories` | Autenticado · crear solo `admin` |
-| GET / PUT / PATCH / DELETE | `/categories/{id}` | Escritura `admin` |
-| GET / POST | `/loans` | Autenticado · el lector solo ve los suyos |
-| GET / PUT / PATCH / DELETE | `/loans/{id}` | `admin` o propietario |
+| GET | `/books` | Autenticado · filtros `search`, `category_id`, `author_id`, `active`, `available` · orden `sort`/`direction` |
+| POST · GET/PATCH/DELETE `/books/{id}` | `/books` | Escritura `admin` · portada en multipart (`POST` + `_method=PATCH` al editar) · `cover_url` firmada por 60 min |
+| GET · POST · GET/PATCH/DELETE `/authors/{id}` | `/authors` | Lectura autenticada · escritura `admin` · 409 si el autor tiene libros |
+| GET · POST · GET/PATCH/DELETE `/categories/{id}` | `/categories` | Lectura autenticada · escritura `admin` · 409 si tiene libros |
+| GET | `/users` | Solo `admin` (403 para el lector) |
+| GET · POST | `/loans` | El lector solo ve los suyos · filtros `search`, `status`, `user_id`, `category_id`, `date_field` + `date_from`/`date_to` · orden |
+| GET/PATCH/DELETE | `/loans/{id}` | `admin` o propietario · editar solo pendientes (409) |
 | POST | `/loans/{id}/approve` · `/reject` · `/return` | `admin` |
+| GET | `/loans/{id}/events` | `admin` o propietario · historial de estados |
 
-### Limitaciones y diferencias detectadas
+### Notas del contrato
 
-- **Autores:** no existe `/authors` en la API (producción responde 404). La gestión de autores solo está en la web. Para crear un libro se necesita `author_id`, y desde el móvil los autores solo se conocen a través de los libros ya existentes (`author: {id, name}`).
-- **Registro de usuarios:** no hay endpoint de registro; los campos `documento` y `telefono` del usuario no se exponen en la API.
-- **Token inválido en producción (500):** cualquier token con formato válido que no existe responde **500** en lugar de 401, en todas las rutas protegidas. El fallo ocurre exactamente cuando Sanctum consulta la tabla `personal_access_tokens` (**causa confirmada** en los logs de Render el 2026-12-04: `SQLSTATE[42S02] ... Table 'libreapp.personal_access_tokens' doesn't exist`; la migración `2026_11_30_011044_create_personal_access_tokens_table` no se ha aplicado en producción y el despliegue no ejecuta migraciones). Mientras tanto, si `GET /me` responde 500 al reabrir la app, se ofrece reintentar o cerrar sesión en lugar de suponer que el token es inválido.
-- **Fechas:** `loan_date`, `due_date` y `return_date` se serializan como fecha-hora ISO (`AAAA-MM-DDT00:00:00.000000Z`), no como `AAAA-MM-DD`.
-- **Errores de reglas de préstamo:** devuelven **422**, no 409:
-  - máximo 3 préstamos: `errors.loan`;
-  - libro no disponible: `errors.book_id` o `errors.book`;
-  - solicitud ya procesada: `errors.loan`.
-- **Conflictos (409):**
-  - editar un préstamo que no está pendiente;
-  - eliminar un préstamo que no está pendiente o rechazado;
-  - eliminar una categoría con libros;
-  - eliminar un libro con préstamos.
-- **Login inválido:** devuelve 422 solo con `message`, sin errores por campo. Si faltan campos, sí devuelve `errors` por campo.
-- **Estado `overdue`:** el backend no tiene ningún proceso que cambie un préstamo a `overdue`; solo lo consulta.
-- **Listados:** `/books` y `/loans` se ordenan por más recientes y `/categories` por nombre. No hay parámetros de ordenación ni filtros por fecha, así que ordenar y filtrar por fecha se hace en el cliente sobre los datos descargados.
-- **Portadas:** la subida usa multipart. Al editar, PHP no procesa multipart en `PUT`/`PATCH`, así que habrá que verificar el envío con `POST` + `_method=PATCH`.
+- **Fechas:** `loan_date`, `due_date` y `return_date` llegan como fecha-hora ISO (`AAAA-MM-DDT00:00:00.000000Z`).
+- **Reglas de préstamo (422):** máximo 3 préstamos activos o vencidos (`errors.loan`), libro no disponible (`errors.book_id`) y solicitud ya procesada (`errors.loan`).
+- **Conflictos (409):** editar un préstamo que no está pendiente, eliminar un préstamo que no está pendiente o rechazado, y eliminar una categoría, un autor o un libro con registros asociados.
+- **Login inválido:** 422 solo con `message`; si faltan campos, también `errors` por campo.
+- **Registro de usuarios:** solo existe en la web; la API no lo expone.
