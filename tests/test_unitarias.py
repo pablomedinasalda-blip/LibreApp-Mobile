@@ -151,3 +151,5 @@ async def test_filtros_de_prestamos_y_portada_multipart():
     request = captured[-1]
     assert request.method == "POST" and request.url.path.endswith("/books/1")
     assert b'name="_method"' in request.content and b"PATCH" in request.content and b'name="active"\r\n\r\n0' in request.content
+    assert request.extensions["timeout"]["read"] == 60.0  # la portada tiene más margen
+    assert captured[0].extensions["timeout"]["read"] == 15.0  # las peticiones JSON usan el tiempo normal

@@ -18,6 +18,8 @@ WEB_URL = API_BASE_URL.removesuffix("/api/v1")
 
 # Tiempo máximo de espera por petición HTTP, en segundos.
 API_TIMEOUT = float(os.getenv("LIBREAPP_API_TIMEOUT", "15"))
+# Subida de portadas (multipart): más margen que una petición JSON.
+UPLOAD_TIMEOUT = 60.0
 
 # Nombre del dispositivo enviado en POST /login (campo device_name).
 DEVICE_NAME = "libreapp-mobile"

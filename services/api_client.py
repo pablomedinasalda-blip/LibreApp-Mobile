@@ -155,6 +155,8 @@ class ApiClient:
         headers = {}
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
+        # Una portada de hasta 2 MB puede tardar más que una petición JSON en datos móviles.
+        timeout = max(self._client.timeout.read or 0, config.UPLOAD_TIMEOUT) if files else httpx.USE_CLIENT_DEFAULT
 
         try:
             response = await self._client.request(
@@ -165,6 +167,7 @@ class ApiClient:
                 data=data,
                 files=files,
                 headers=headers,
+                timeout=timeout,
             )
         except httpx.TimeoutException as exc:
             raise RequestTimeoutError() from exc
