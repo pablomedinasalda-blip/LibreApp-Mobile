@@ -161,13 +161,13 @@ class CategoriesScreen(Screen):
             except ApiError as error:
                 self.notify(error.message, "error")
                 return
-            self.notify(f"La categoría «{category.name}» se eliminó correctamente.", "success")
+            self.notify("Categoría eliminada correctamente.", "success")
             await self._refresh()
 
         confirm_dialog(
             self.page,
             "Eliminar categoría",
-            f"¿Eliminar «{category.name}»? Si tiene libros asociados, la API lo impedirá.",
+            f"¿Eliminar «{category.name}»? Si tiene libros asociados, no se podrá eliminar.",
             "Eliminar",
             delete,
             danger=True,

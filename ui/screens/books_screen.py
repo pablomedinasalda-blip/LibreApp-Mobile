@@ -194,13 +194,13 @@ class BooksScreen(Screen):
             except ApiError as error:
                 self.notify(error.message, "error")
                 return
-            self.notify(f"«{book.title}» se eliminó correctamente.", "success")
+            self.notify("Libro eliminado correctamente.", "success")
             await self._refresh()
 
         confirm_dialog(
             self.page,
             "Eliminar libro",
-            f"¿Eliminar «{book.title}»? Esta acción no se puede deshacer. Si el libro tiene préstamos, la API lo impedirá.",
+            f"¿Eliminar «{book.title}»? Esta acción no se puede deshacer. Si el libro tiene préstamos asociados, no se podrá eliminar.",
             "Eliminar",
             delete,
             danger=True,
@@ -337,7 +337,7 @@ class BooksScreen(Screen):
                 notes.update()
                 return
             close()
-            self.notify("Solicitud enviada. La biblioteca la revisará y verás su estado en «Mis préstamos».", "success")
+            self.notify("Solicitud de préstamo enviada correctamente.", "success")
             await self._load_catalog()
 
         controls = [*alerts, *([] if blocked else [notes])]

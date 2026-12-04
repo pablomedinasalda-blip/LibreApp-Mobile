@@ -195,7 +195,7 @@ class ApiClient:
         retry_after = response.headers.get("Retry-After")
         error = error_cls(
             # El mensaje del servidor, traducido, es más específico que el genérico
-            # (por ejemplo, «No se puede eliminar: la categoría tiene libros asociados»).
+            # (por ejemplo, «No se puede eliminar esta categoría porque tiene libros asociados.»).
             message=self._specific_message(status, payload),
             status=status,
             errors=errors,

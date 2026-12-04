@@ -211,9 +211,9 @@ class LoansScreen(Screen):
         title = loan.book.title if loan.book else f"#{loan.id}"
         who = f" de {loan.user.name}" if loan.user else ""
         texts = {
-            "approve": ("Aprobar solicitud", f"¿Aprobar el préstamo de «{title}»{who}? Se descontará un ejemplar y la devolución vencerá en 15 días.", "Aprobar", "Préstamo aprobado."),
-            "reject": ("Rechazar solicitud", f"¿Rechazar la solicitud de «{title}»{who}?", "Rechazar", "Solicitud rechazada."),
-            "return": ("Registrar devolución", f"¿Registrar la devolución de «{title}»{who}? El ejemplar volverá a estar disponible.", "Registrar devolución", "Devolución registrada."),
+            "approve": ("Aprobar solicitud", f"¿Aprobar el préstamo de «{title}»{who}? Se descontará un ejemplar y la devolución vencerá en 15 días.", "Aprobar", "Préstamo aprobado correctamente."),
+            "reject": ("Rechazar solicitud", f"¿Rechazar la solicitud de «{title}»{who}?", "Rechazar", "Solicitud rechazada correctamente."),
+            "return": ("Registrar devolución", f"¿Registrar la devolución de «{title}»{who}? El ejemplar volverá a estar disponible.", "Registrar devolución", "Libro devuelto correctamente."),
         }
         dialog_title, message, confirm, success = texts[action]
         operation = {"approve": self.services.loans.approve, "reject": self.services.loans.reject, "return": self.services.loans.return_book}[action]
@@ -291,7 +291,7 @@ class LoansScreen(Screen):
                     error.errors = {"book_id": error.errors["loan"]}
                 raise
             await self._refresh()
-            return "Solicitud enviada. La biblioteca la revisará pronto."
+            return "Solicitud de préstamo enviada correctamente."
 
         return form_dialog(self.page, "Solicitar préstamo", fields=f, controls=list(f.values()), on_save=save, validate=validate, save_text="Enviar solicitud")
 

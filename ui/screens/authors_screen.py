@@ -62,7 +62,7 @@ class AuthorsScreen(Screen):
             else:
                 await self.services.authors.create(values())
             await self._table.reload()
-            return "Autor actualizado correctamente." if author else "Autor registrado correctamente."
+            return "Autor actualizado correctamente." if author else "Autor creado correctamente."
 
         return form_dialog(
             self.page,
@@ -80,7 +80,7 @@ class AuthorsScreen(Screen):
             except ApiError as error:
                 self.notify(error.message, "error")
                 return
-            self.notify(f"El autor «{author.name}» se eliminó correctamente.", "success")
+            self.notify("Autor eliminado correctamente.", "success")
             await self._table.reload()
 
-        confirm_dialog(self.page, "Eliminar autor", f"¿Eliminar a «{author.name}»? Si tiene libros, la API lo impedirá.", "Eliminar", delete, danger=True)
+        confirm_dialog(self.page, "Eliminar autor", f"¿Eliminar a «{author.name}»? Si tiene libros asociados, no se podrá eliminar.", "Eliminar", delete, danger=True)

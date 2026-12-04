@@ -33,8 +33,8 @@ from ui.formatting import days_until, due_label, format_date, format_month, form
         ("The isbn has already been taken.", "El valor de ISBN ya está registrado."),
         ("The selected category id is invalid.", "El valor seleccionado de categoría no es válido."),
         ("The year field must be at least 1000.", "El campo año debe ser al menos 1000."),
-        ("This book cannot be deleted because it has associated loans.", "No se puede eliminar: el libro tiene préstamos asociados."),
-        ("You already have three active loans.", "Ya tienes 3 préstamos activos o vencidos. Devuelve uno antes de solicitar otro."),
+        ("This book cannot be deleted because it has associated loans.", "No se puede eliminar este libro porque tiene préstamos asociados."),
+        ("You already have three active loans.", "Ya tienes 3 préstamos activos. Debes devolver uno antes de solicitar otro."),
         ("Mensaje desconocido", "Mensaje desconocido"),
     ],
 )
@@ -122,7 +122,7 @@ async def test_errores_http(status, tipo):
 async def test_409_y_422_llegan_traducidos():
     with pytest.raises(ConflictError) as conflicto:
         await _client(409, {"message": "This category cannot be deleted because it has associated books."}).delete("/categories/1")
-    assert conflicto.value.message == "No se puede eliminar: la categoría tiene libros asociados."
+    assert conflicto.value.message == "No se puede eliminar esta categoría porque tiene libros asociados."
     with pytest.raises(ValidationError) as validacion:
         await _client(422, {"message": "x", "errors": {"isbn": ["The isbn has already been taken."]}}).post("/books")
     assert validacion.value.field_error("isbn") == "El valor de ISBN ya está registrado."
