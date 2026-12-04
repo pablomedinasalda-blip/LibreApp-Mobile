@@ -1,6 +1,6 @@
 [project]
 name = "libreapp-mobile"
-version = "1.0.0"
+version = "1.0.1"
 description = "Aplicación móvil de LibreApp — Biblioteca Virtual (Python + Flet)"
 requires-python = ">=3.10"
 dependencies = [
@@ -12,6 +12,9 @@ dependencies = [
 
 [tool.flet]
 org = "website.libreapp"
+# Identificador y nombre del archivo fijos: así cada compilación actualiza la app instalada.
+bundle_id = "website.libreapp.libreapp"
+artifact = "LibreApp"
 product = "LibreApp"
 company = "LibreApp"
 copyright = "LibreApp Biblioteca Virtual"
