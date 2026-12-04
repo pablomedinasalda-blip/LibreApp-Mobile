@@ -35,7 +35,7 @@ LibreApp se compone de dos repositorios independientes, cada uno con su propio h
 | Proyecto | Repositorio | Carpeta local de trabajo |
 |---|---|---|
 | Backend web y API (Laravel 12) | [pablomedinasalda-blip/LibreApp](https://github.com/pablomedinasalda-blip/LibreApp) | `~/Documents/LibreApp-Web` |
-| Aplicación móvil (Python + Flet) | [pablomedinasalda-blip/LibreApp-Mobile](https://github.com/pablomedinasalda-blip/LibreApp-Mobile) (privado) | `~/Documents/LibreApp-Mobile` |
+| Aplicación móvil (Python + Flet) | [pablomedinasalda-blip/LibreApp-Mobile](https://github.com/pablomedinasalda-blip/LibreApp-Mobile) | `~/Documents/LibreApp-Mobile` |
 
 Ningún proyecto contiene al otro: no hay submódulos ni código del backend en este repositorio.
 
@@ -263,7 +263,7 @@ Menú por rol (la API sigue siendo la que autoriza cada operación):
 | **Dashboard** | Indicadores globales, libros por categoría (barras), préstamos por estado (circular), préstamos por mes (líneas), préstamos y libros recientes. Las tarjetas llevan al módulo correspondiente. | Sus préstamos por estado, límite de 3 préstamos, próximas devoluciones con días restantes y vencidos |
 | **Libros / Catálogo** | Tabla paginada con orden en el servidor, búsqueda, filtros (categoría, autor, estado, disponibilidad), crear/editar con portada (JPG, PNG o WEBP de hasta 2 MB) y eliminar | Cuadrícula con portada firmada, búsqueda, filtros, detalle y solicitud de préstamo con avisos de disponibilidad y del límite |
 | **Autores** | CRUD con búsqueda y número de libros; no se elimina un autor con libros (409) | — |
-| **Categorías** | CRUD, slug automático, libros por categoría y gráficos de barras y circular | Consulta, gráficos y libros de cada categoría |
+| **Categorías** | CRUD con el slug generado a partir del nombre, como en la web; libros por categoría y gráficos de barras y circular | Consulta, gráficos y libros de cada categoría |
 | **Préstamos** | Filtros en el servidor (texto, estado, usuario, categoría, rango de fechas por campo), ordenación, aprobar, rechazar, registrar devolución e historial | Sus préstamos: solicitar, editar notas o eliminar mientras está pendiente, eliminar rechazados e historial |
 | **Departamentos** | Búsqueda, orden y detalle | Igual |
 
@@ -284,7 +284,7 @@ pip install -r requirements-dev.txt
 |---|---|---|---|
 | `pytest` (`tests/test_unitarias.py`) | Traducción de mensajes, fechas, validaciones, modelos y cliente HTTP simulado (401, 403, 404, 409, 422, 429, 500, sin conexión, filtros y portada multipart) | Ninguno | 22/22 |
 | `pytest -m integration` (`tests/test_integracion_api.py`) | Permisos por rol, 401 sin token, CRUD de autores, categorías y libros, filtros, orden y paginación, ciclo completo del préstamo con historial, rechazo, límite de 3 préstamos y dashboard | Local | 9/9 |
-| `tests/prueba_interfaz_modulos.py` | La app real de Flet usada como un usuario: validaciones junto al campo, 422 del servidor, 409, CRUD desde formularios, solicitud y aprobación de préstamos, historial y actualización del dashboard | Local | 15/15 |
+| `tests/prueba_interfaz_modulos.py` | La app real de Flet usada como un usuario: validaciones junto al campo, 422 del servidor, 409, CRUD desde formularios, solicitud y aprobación de préstamos, historial y actualización del dashboard | Local | 16/16 |
 | `tests/prueba_flujo_autenticacion.py` | Flujo de sesión completo (login, restauración, 401, 429, sin conexión, cierre) | Simulado | 17/17 |
 | `scripts/probar_autenticacion.py admin\|reader` | Login real por perfil con lecturas y revocación del token | Producción | Correcto con ambos perfiles |
 | `scripts/probar_sincronizacion.py [--con-web]` | Sincronización web ↔ móvil, portada firmada y préstamo entre roles; limpia lo que crea | Producción | Correcto en producción con `--con-web` |
@@ -307,6 +307,8 @@ La app no tiene base de datos propia: lee y escribe a través de la API del mism
 
 - Lo que se crea o cambia en el móvil aparece en la web en la siguiente carga, y al revés.
 - Las pantallas recargan sus datos después de cada operación y al volver a abrirlas.
+- Las validaciones de los formularios siguen las mismas reglas que la API y la web.
+- Los mensajes de éxito y de error son los mismos textos que muestra la web para la misma operación.
 
 La sincronización se verificó en producción con `scripts/probar_sincronizacion.py --con-web`. La prueba:
 
@@ -322,8 +324,8 @@ La sincronización se verificó en producción con `scripts/probar_sincronizacio
 
 La configuración está en `pyproject.toml`:
 
-- identificador `website.libreapp.libreapp`;
-- versión `1.0.0`;
+- identificador `website.libreapp.libreapp` y archivo `LibreApp.apk`, fijados con `bundle_id` y `artifact` para que cada compilación actualice la app instalada;
+- versión `1.0.1`;
 - permiso `INTERNET`;
 - color de la pantalla de inicio.
 
@@ -346,7 +348,7 @@ flet build apk --yes
 |---|---|
 | Archivo | `build/apk/LibreApp.apk` (147 MB) |
 | Identificador | `website.libreapp.libreapp` |
-| Versión | `1.0.0` (código 1) |
+| Versión | `1.0.1` (código 2) |
 | Android | 7.0 o superior (`minSdk` 24, `targetSdk` 36) |
 | Arquitecturas | `arm64-v8a`, `armeabi-v7a` y `x86_64` en un único APK |
 | Firma | Certificado de depuración de Android |
@@ -379,7 +381,7 @@ adb install -r build/apk/LibreApp.apk    # -r actualiza conservando la sesión
 
 ### Verificación en Android (2026-12-04)
 
-**Teléfono real** (Samsung Galaxy SM-S938B, Android 17, `arm64-v8a`), instalado por USB con `adb install -r`:
+**Teléfono real** (Samsung Galaxy SM-S938B, Android 17, `arm64-v8a`). La versión 1.0.0 se instaló por USB con `adb install -r`:
 
 - La app se instala y se abre.
 - Muestra la pantalla de inicio de sesión con la tipografía y el diseño de la web, en tema oscuro siguiendo el del sistema.
@@ -387,6 +389,8 @@ adb install -r build/apk/LibreApp.apk    # -r actualiza conservando la sesión
 - «Probar conexión con el servidor» responde «Servidor disponible: respondió con 33 departamentos» desde `https://libreapp.website/api/v1`.
 
 En el teléfono no se inició sesión durante la verificación.
+
+La versión 1.0.1 se instaló encima con `adb install -r`. Android la aceptó como actualización (misma firma, código 2, una sola app instalada) y la app arrancó sin errores en `logcat`.
 
 **Emulador** (Android 15, API 35, Pixel 6), con una variante de prueba apuntada a una copia local del backend con almacenamiento S3 local. Recorrió el flujo completo sin errores en `logcat`:
 
