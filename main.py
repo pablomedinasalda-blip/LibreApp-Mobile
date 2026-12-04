@@ -1,79 +1,23 @@
 """Punto de entrada de LibreApp Mobile."""
 
-from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Optional
 
 import flet as ft
 
 import config
 from models import ROLE_ADMIN, ROLE_READER, User
+from ui.navigation import ScreenContext, Section, sections_for
 from services import Services
 from services.api_client import ApiError, UnauthorizedError
 from services.session_store import SessionStore
 from ui import theme
 from ui.components import LoadingIndicator, Sidebar, confirm_dialog, mobile_top_bar, show_message
-from ui.screens.book_form_screen import BookFormScreen
-from ui.screens.books_screen import BooksScreen
-from ui.screens.categories_screen import CategoriesScreen
-from ui.screens.dashboard_screen import DashboardScreen
-from ui.screens.departments_screen import DepartmentsScreen
-from ui.screens.loans_screen import LoansScreen
 from ui.screens.login_screen import LoginScreen
 from ui.screens.session_error_screen import SessionErrorScreen
 
 ROLE_LABELS = {ROLE_ADMIN: "Administrador", ROLE_READER: "Lector"}
 
 SESSION_EXPIRED_NOTICE = "Tu sesión expiró o fue revocada. Inicia sesión nuevamente."
-
-
-@dataclass(frozen=True)
-class ScreenContext:
-    services: Services
-    user: User
-    mobile: bool
-
-
-@dataclass(frozen=True)
-class Section:
-    label: str
-    icon: ft.IconData
-    factory: Callable[[ScreenContext], ft.Control]
-    roles: tuple[str, ...] = (ROLE_ADMIN, ROLE_READER)
-    reader_label: Optional[str] = None
-
-    def label_for(self, role: str) -> str:
-        return self.reader_label if role == ROLE_READER and self.reader_label else self.label
-
-
-# Mismos nombres e iconos (equivalentes de Material) que el menú de LibreApp Web.
-# La interfaz adapta el menú al rol, pero la autorización real la aplica la API.
-SECTIONS = [
-    Section(
-        "Dashboard",
-        ft.Icons.HOME_OUTLINED,
-        lambda c: DashboardScreen(user_name=c.user.name, admin=c.user.is_admin, mobile=c.mobile),
-    ),
-    Section(
-        "Libros",
-        ft.Icons.MENU_BOOK_OUTLINED,
-        lambda c: BooksScreen(admin=c.user.is_admin, mobile=c.mobile),
-        reader_label="Catálogo",
-    ),
-    Section(
-        "Registrar libro",
-        ft.Icons.LIBRARY_ADD_OUTLINED,
-        lambda c: BookFormScreen(mobile=c.mobile),
-        roles=(ROLE_ADMIN,),
-    ),
-    Section("Categorías", ft.Icons.GRID_VIEW, lambda c: CategoriesScreen(admin=c.user.is_admin, mobile=c.mobile)),
-    Section(
-        "Préstamos",
-        ft.Icons.SWAP_HORIZ,
-        lambda c: LoansScreen(admin=c.user.is_admin, mobile=c.mobile),
-        reader_label="Mis préstamos",
-    ),
-    Section("Departamentos", ft.Icons.MAP_OUTLINED, lambda c: DepartmentsScreen(mobile=c.mobile)),
-]
 
 
 class LibreApp:
@@ -212,7 +156,7 @@ class LibreApp:
     def show_shell(self, user: User, index: int = 0) -> None:
         self.user = user
         self.view = "shell"
-        self.sections = [s for s in SECTIONS if user.role in s.roles]
+        self.sections = sections_for(user)
         self._build_shell(index)
 
     def _build_shell(self, index: int) -> None:
@@ -251,9 +195,15 @@ class LibreApp:
         self.section_index = index
         if self.sidebar:
             self.sidebar.select(index)
-        context = ScreenContext(services=self.services, user=self.user, mobile=self.mobile)
+        context = ScreenContext(services=self.services, user=self.user, mobile=self.mobile, navigate=self.navigate_to)
         self.content_holder.content = self.sections[index].factory(context)
         self.page.update()
+
+    def navigate_to(self, label: str) -> None:
+        """Abre la sección del menú con esa etiqueta (accesos rápidos del dashboard)."""
+        labels = [s.label_for(self.user.role) for s in self.sections]
+        if label in labels:
+            self.show_section(labels.index(label))
 
     def nav_labels(self) -> list[str]:
         """Etiquetas visibles del menú (las usan las pruebas)."""
