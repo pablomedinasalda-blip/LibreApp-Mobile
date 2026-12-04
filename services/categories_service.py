@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-import config
 from models import Category, PaginatedResult
 from services.api_client import ApiClient
+from services.pagination import fetch_all
 
 
 class CategoriesService:
@@ -26,15 +26,8 @@ class CategoriesService:
         return PaginatedResult.from_json(payload, Category.from_json)
 
     async def list_all(self) -> list[Category]:
-        """Recorre todas las páginas; útil para llenar un Dropdown."""
-        categories: list[Category] = []
-        page = 1
-        while True:
-            result = await self.list(page=page, per_page=config.MAX_PER_PAGE)
-            categories.extend(result.items)
-            if not result.has_next:
-                return categories
-            page += 1
+        """Todas las categorías (recorre las páginas); útil para un Dropdown."""
+        return await fetch_all(self.list)
 
     async def get(self, category_id: int) -> Category:
         payload = await self.client.get(f"/categories/{category_id}")

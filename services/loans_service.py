@@ -1,10 +1,11 @@
-"""Préstamos: /loans, /loans/{id} y operaciones approve/reject/return."""
+"""Préstamos: /loans, /loans/{id}, approve/reject/return y historial de eventos."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Optional
 
-from models import Loan, PaginatedResult
+from models import Loan, LoanEvent, PaginatedResult
 from services.api_client import ApiClient
 
 
@@ -19,7 +20,15 @@ class LoansService:
         user_id: Optional[int] = None,
         book_id: Optional[int] = None,
         status: Optional[str] = None,
+        search: Optional[str] = None,
+        category_id: Optional[int] = None,
+        date_field: Optional[str] = None,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+        sort: Optional[str] = None,
+        direction: Optional[str] = None,
     ) -> PaginatedResult[Loan]:
+        """Todos los filtros se aplican en el servidor."""
         payload = await self.client.get(
             "/loans",
             params={
@@ -28,6 +37,13 @@ class LoansService:
                 "user_id": user_id,
                 "book_id": book_id,
                 "status": status,
+                "search": search,
+                "category_id": category_id,
+                "date_field": date_field if (date_from or date_to) else None,
+                "date_from": date_from.isoformat() if date_from else None,
+                "date_to": date_to.isoformat() if date_to else None,
+                "sort": sort,
+                "direction": direction,
             },
         )
         return PaginatedResult.from_json(payload, Loan.from_json)
@@ -35,6 +51,10 @@ class LoansService:
     async def get(self, loan_id: int) -> Loan:
         payload = await self.client.get(f"/loans/{loan_id}")
         return Loan.from_json(payload["data"])
+
+    async def events(self, loan_id: int) -> list[LoanEvent]:
+        payload = await self.client.get(f"/loans/{loan_id}/events")
+        return [LoanEvent.from_json(item) for item in payload.get("data", [])]
 
     async def create(self, book_id: int, notes: Optional[str] = None) -> Loan:
         payload = await self.client.post("/loans", json={"book_id": book_id, "notes": notes})

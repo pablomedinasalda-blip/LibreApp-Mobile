@@ -19,6 +19,7 @@ class User:
     name: str
     email: Optional[str] = None
     role: str = ROLE_READER
+    loans_count: Optional[int] = None
 
     @property
     def is_admin(self) -> bool:
@@ -31,6 +32,7 @@ class User:
             name=data["name"],
             email=data.get("email"),
             role=data.get("role", ROLE_READER),
+            loans_count=data.get("loans_count"),
         )
 
 
@@ -42,6 +44,25 @@ class AuthorRef:
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "AuthorRef":
         return cls(id=data["id"], name=data["name"])
+
+
+@dataclass
+class Author:
+    id: int
+    name: str
+    nationality: Optional[str] = None
+    bio: Optional[str] = None
+    books_count: Optional[int] = None
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> "Author":
+        return cls(
+            id=data["id"],
+            name=data["name"],
+            nationality=data.get("nationality"),
+            bio=data.get("bio"),
+            books_count=data.get("books_count"),
+        )
 
 
 @dataclass
@@ -68,6 +89,7 @@ class Book:
     description: Optional[str] = None
     year: Optional[int] = None
     cover_image: Optional[str] = None
+    cover_url: Optional[str] = None
     author: Optional[AuthorRef] = None
     category: Optional[CategoryRef] = None
     created_at: Optional[str] = None
@@ -87,6 +109,7 @@ class Book:
             description=data.get("description"),
             year=data.get("year"),
             cover_image=data.get("cover_image"),
+            cover_url=data.get("cover_url"),
             author=AuthorRef.from_json(data["author"]) if data.get("author") else None,
             category=CategoryRef.from_json(data["category"]) if data.get("category") else None,
             created_at=data.get("created_at"),
@@ -122,10 +145,18 @@ class LoanBookRef:
     id: int
     title: str
     isbn: str
+    category: Optional[AuthorRef] = None
+    author: Optional[AuthorRef] = None
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "LoanBookRef":
-        return cls(id=data["id"], title=data["title"], isbn=data["isbn"])
+        return cls(
+            id=data["id"],
+            title=data["title"],
+            isbn=data["isbn"],
+            category=AuthorRef.from_json(data["category"]) if data.get("category") else None,
+            author=AuthorRef.from_json(data["author"]) if data.get("author") else None,
+        )
 
 
 @dataclass
@@ -173,6 +204,33 @@ class Loan:
 
 
 @dataclass
+class LoanEvent:
+    """Evento del historial de un préstamo (GET /loans/{id}/events)."""
+
+    id: int
+    loan_id: int
+    type: str
+    from_status: Optional[str] = None
+    to_status: Optional[str] = None
+    description: Optional[str] = None
+    user: Optional[LoanUserRef] = None
+    created_at: Optional[str] = None
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> "LoanEvent":
+        return cls(
+            id=data["id"],
+            loan_id=data["loan_id"],
+            type=data["type"],
+            from_status=data.get("from_status"),
+            to_status=data.get("to_status"),
+            description=data.get("description"),
+            user=LoanUserRef.from_json(data["user"]) if data.get("user") else None,
+            created_at=data.get("created_at"),
+        )
+
+
+@dataclass
 class Department:
     id: int
     name: str
@@ -203,6 +261,12 @@ class Summary:
     categories: dict[str, int]
     loans: dict[str, int]
     users: dict[str, int]
+    authors: dict[str, int] = field(default_factory=dict)
+    books_by_category: list[dict[str, Any]] = field(default_factory=list)
+    loans_by_month: list[dict[str, Any]] = field(default_factory=list)
+    me: dict[str, Any] = field(default_factory=dict)
+    recent_loans: list[dict[str, Any]] = field(default_factory=list)
+    recent_books: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "Summary":
@@ -211,6 +275,12 @@ class Summary:
             categories=data.get("categories", {}),
             loans=data.get("loans", {}),
             users=data.get("users", {}),
+            authors=data.get("authors", {}),
+            books_by_category=data.get("books_by_category", []),
+            loans_by_month=data.get("loans_by_month", []),
+            me=data.get("me", {}),
+            recent_loans=data.get("recent_loans", []),
+            recent_books=data.get("recent_books", []),
         )
 
 

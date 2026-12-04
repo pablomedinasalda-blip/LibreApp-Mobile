@@ -10,6 +10,7 @@ from typing import Any, Callable, Optional
 import httpx
 
 import config
+from services.messages import translate, translate_errors
 
 
 class ApiError(Exception):
@@ -189,8 +190,13 @@ class ApiClient:
         status = response.status_code
         error_cls = _STATUS_ERRORS.get(status, ServerError if status >= 500 else ApiError)
         errors = payload.get("errors") if isinstance(payload.get("errors"), dict) else None
+        if errors:
+            errors = translate_errors(errors)
         retry_after = response.headers.get("Retry-After")
         error = error_cls(
+            # El mensaje del servidor, traducido, es más específico que el genérico
+            # (por ejemplo, «No se puede eliminar: la categoría tiene libros asociados»).
+            message=self._specific_message(status, payload),
             status=status,
             errors=errors,
             payload=payload,
@@ -203,6 +209,17 @@ class ApiClient:
                 await result
 
         raise error
+
+
+    @staticmethod
+    def _specific_message(status: int, payload: dict[str, Any]) -> Optional[str]:
+        """Mensaje del servidor traducido para 403, 404, 409 y 422; None usa el genérico."""
+        server = payload.get("message")
+        if status not in (403, 404, 409, 422) or not server:
+            return None
+        translated = translate(server)
+        # Mensajes técnicos sin traducción (p. ej. «No query results for model…»): usar el genérico.
+        return translated if translated != server else None
 
 
 def _clean_params(params: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
