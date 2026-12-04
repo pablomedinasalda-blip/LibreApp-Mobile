@@ -23,11 +23,14 @@ class ApiError(Exception):
         status: Optional[int] = None,
         errors: Optional[dict[str, list[str]]] = None,
         payload: Optional[dict[str, Any]] = None,
+        retry_after: Optional[int] = None,
     ):
         self.message = message or self.default_message
         self.status = status
         self.errors = errors or {}
         self.payload = payload or {}
+        # Segundos indicados por la cabecera Retry-After (respuestas 429).
+        self.retry_after = retry_after
         super().__init__(self.message)
 
     @property
@@ -94,13 +97,20 @@ _STATUS_ERRORS: dict[int, type[ApiError]] = {
 class ApiClient:
     """Cliente asíncrono compartido por todos los servicios."""
 
-    def __init__(self, base_url: str = config.API_BASE_URL, timeout: float = config.API_TIMEOUT):
+    def __init__(
+        self,
+        base_url: str = config.API_BASE_URL,
+        timeout: float = config.API_TIMEOUT,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+    ):
+        """``transport`` permite inyectar un transporte simulado en pruebas."""
         self.base_url = base_url
         self._token: Optional[str] = None
         self._client = httpx.AsyncClient(
             base_url=base_url,
             timeout=timeout,
             headers={"Accept": "application/json"},
+            transport=transport,
         )
         # Se invoca cuando la API responde 401 en una ruta protegida.
         self.on_unauthorized: Optional[Callable[[], Any]] = None
@@ -179,7 +189,13 @@ class ApiClient:
         status = response.status_code
         error_cls = _STATUS_ERRORS.get(status, ServerError if status >= 500 else ApiError)
         errors = payload.get("errors") if isinstance(payload.get("errors"), dict) else None
-        error = error_cls(status=status, errors=errors, payload=payload)
+        retry_after = response.headers.get("Retry-After")
+        error = error_cls(
+            status=status,
+            errors=errors,
+            payload=payload,
+            retry_after=int(retry_after) if retry_after and retry_after.isdigit() else None,
+        )
 
         if isinstance(error, UnauthorizedError) and self._token and self.on_unauthorized:
             result = self.on_unauthorized()

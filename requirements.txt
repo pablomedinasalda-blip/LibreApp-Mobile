@@ -2,5 +2,7 @@
 flet[all]==1.1.4
 # Gráficos (BarChart, PieChart, LineChart) para el dashboard
 flet-charts==1.1.4
+# Almacenamiento seguro del token de sesión (Keychain, Keystore, Credential Manager, libsecret)
+flet-secure-storage==1.1.4
 # Cliente HTTP asíncrono para consumir la API LibreApp v1
 httpx==0.29.0

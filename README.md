@@ -4,7 +4,7 @@ Aplicación móvil de **LibreApp — Biblioteca Virtual**, desarrollada en **Pyt
 
 La app no tiene base de datos propia: todos los datos se leen y escriben a través de la **API REST v1** del backend Laravel de LibreApp. Por eso, los cambios hechos en el móvil se ven en la web y viceversa.
 
-> **Estado actual:** hay una base técnica ejecutable con navegación (`NavigationDrawer`), tema claro/oscuro, cliente HTTP central, modelos, validaciones y servicios por entidad. La pantalla de inicio permite **probar la conexión real con la API**. Los módulos funcionales (login, libros, categorías, préstamos, dashboard y departamentos) aún **no están implementados**. Sus pantallas lo indican de forma explícita y no muestran datos ficticios.
+> **Estado actual:** está implementado el **módulo de autenticación**: inicio de sesión contra `POST /login`, token en almacenamiento seguro, restauración de sesión con `GET /me`, menú según el rol (`admin` / `reader`) y cierre de sesión con `POST /logout`. Los demás módulos (libros, categorías, préstamos, dashboard y departamentos) aún **no están implementados**. Sus pantallas lo indican de forma explícita y no muestran datos ficticios.
 
 ## Proyectos y arquitectura
 
@@ -29,6 +29,7 @@ Ningún proyecto contiene al otro: no hay submódulos ni código del backend en 
 └─────────────────────┘
 ```
 
+- **Despliegue del backend:** servicio Docker en Render (`libreapp-2dl6.onrender.com`, dominio `libreapp.website`) con base de datos TiDB Cloud (MySQL compatible, conexión SSL).
 - La app móvil **no tiene base de datos**: todo lo que muestra o guarda pasa por la API, así que la web y el móvil trabajan sobre los mismos registros.
 - **Autenticación:** `POST /login` devuelve un token Sanctum (7 días) que se envía como `Authorization: Bearer <token>`. `POST /logout` lo revoca.
 - **Formato:** las peticiones envían `Accept: application/json` y cuerpo JSON (multipart solo para portadas de libros).
@@ -43,6 +44,7 @@ Ningún proyecto contiene al otro: no hay submódulos ni código del backend en 
 | Flet 1.1.4 | Interfaz multiplataforma (escritorio, web, Android) |
 | flet-charts 1.1.4 | Gráficos del dashboard |
 | httpx 0.29 | Cliente HTTP asíncrono |
+| flet-secure-storage 1.1.4 | Token de sesión en el almacén seguro del sistema operativo |
 | API LibreApp v1 (Laravel 12 + Sanctum) | Backend y autenticación por token Bearer |
 
 ## Requisitos previos
@@ -116,7 +118,7 @@ Variables opcionales:
 | `LIBREAPP_API_URL` | `https://libreapp.website/api/v1` | URL base de la API |
 | `LIBREAPP_API_TIMEOUT` | `15` | Tiempo de espera por petición, en segundos |
 
-No se usa ningún archivo `.env`. Los tokens de sesión se guardan en el almacenamiento local de Flet (`SharedPreferences`) y nunca en el repositorio.
+No se usa ningún archivo `.env`. El token de sesión se guarda en el almacén seguro del sistema operativo (`flet-secure-storage`: Keychain, Android Keystore, Windows Credential Manager o libsecret en Linux) y nunca en el repositorio. Las contraseñas no se guardan.
 
 ## Ejecutar la aplicación
 
@@ -180,6 +182,77 @@ LIBREAPP_API_URL=http://127.0.0.1:8080/api/v1 python main.py   # o :8000 según 
 
 La base de datos local empieza vacía: hay que crear al menos un usuario `admin` y otro `reader` desde la web local para probar el login.
 
+## Pruebas de autenticación (admin y reader)
+
+Hacen falta dos cuentas **existentes** en el backend que se esté usando: una con rol `admin` y otra con rol `reader`. Las cuentas se crean desde la web; la API no tiene registro.
+
+Las credenciales **nunca** se escriben en el código, el README ni ningún archivo versionado:
+
+- **En la app:** el usuario las escribe en la pantalla de inicio de sesión. Solo se guarda el token devuelto por la API, en el almacén seguro del sistema, y se borra al cerrar sesión.
+- **Prueba por terminal:** el script `scripts/probar_autenticacion.py` pide el correo y la contraseña sin mostrarla, comprueba el perfil con lecturas reales y al final revoca su token con `POST /logout`:
+
+```bash
+source .venv/bin/activate
+python scripts/probar_autenticacion.py admin
+python scripts/probar_autenticacion.py reader
+```
+
+Comprueba, para cada perfil:
+
+| Paso | admin | reader |
+|---|---|---|
+| `POST /login` devuelve token y rol | rol `admin` | rol `reader` |
+| `GET /me` valida el token | ✔ | ✔ |
+| `GET /resumen`, `/books`, `/categories`, `/loans` | ✔ | ✔ |
+| Restricciones del rol | — | solo libros activos y solo sus préstamos |
+
+Opcionalmente, las credenciales pueden darse como variables **de la sesión actual de la terminal** (`LIBREAPP_ADMIN_EMAIL`, `LIBREAPP_ADMIN_PASSWORD`, `LIBREAPP_READER_EMAIL`, `LIBREAPP_READER_PASSWORD`). Es preferible el modo interactivo, porque así las contraseñas no quedan en el historial del shell.
+
+### Flujo de sesión en la app
+
+| Situación | Comportamiento |
+|---|---|
+| Primera apertura / sin token | Pantalla de inicio de sesión |
+| Formulario incompleto o correo inválido | Error junto al campo, sin llamar a la API |
+| `422` credenciales inválidas | «Correo o contraseña incorrectos.» (o el error del campo si la API lo indica) |
+| `429` demasiados intentos | Aviso con la espera indicada por `Retry-After` |
+| Sin conexión / tiempo agotado | Mensaje y opción de reintentar |
+| Login correcto | Token en almacén seguro y menú según el rol |
+| Reabrir la app con token | `GET /me` valida el token y restaura la sesión |
+| `401` en cualquier ruta protegida | Se borra la sesión y se vuelve al login con aviso |
+| `GET /me` falla por otra causa (500, red) | Pantalla «No se pudo verificar tu sesión» con *Reintentar* y *Cerrar sesión* |
+| Cerrar sesión (con confirmación) | `POST /logout` y borrado local, aunque la API falle |
+
+Menú por rol (la API sigue siendo la que autoriza cada operación):
+
+| `admin` | `reader` |
+|---|---|
+| Panel · Libros · Registrar libro · Categorías · Préstamos · Departamentos | Panel · Catálogo · Categorías · Mis préstamos · Departamentos |
+
+## Estado de las pruebas
+
+### Verificado con API simulada (sin conexión a producción)
+
+`tests/prueba_flujo_autenticacion.py` abre la app real de Flet y recorre el flujo de sesión contra un transporte HTTP **simulado** que reproduce las respuestas de `AuthController`. Usa cuentas ficticias que solo existen dentro de la simulación y una clave propia del almacenamiento seguro, así que no afecta a la sesión real.
+
+```bash
+python tests/prueba_flujo_autenticacion.py      # resultado esperado: 16/16 comprobaciones correctas
+```
+
+Cubre: validación local del formulario, 422, 429 con `Retry-After`, sin conexión, login `admin` y `reader` con su menú, token en almacenamiento seguro, restauración con `GET /me`, 401 en ruta protegida, 500 al restaurar y cierre de sesión.
+
+### Verificado contra producción (sin credenciales)
+
+- `GET /departamentos` responde 200.
+- `POST /login` con datos incompletos o credenciales falsas responde 422.
+- Las rutas protegidas sin token responden 401.
+
+### Pendiente contra producción
+
+- **Login real con cuentas `admin` y `reader`:** bloqueado por el error 500 de `personal_access_tokens` (ver «Limitaciones»). Cuando se corrija, se valida con `python scripts/probar_autenticacion.py admin|reader` y desde la app.
+- **Restauración de sesión, `401` real y `POST /logout`** con un token de producción.
+- **Sincronización web ↔ móvil** de datos.
+
 ## Estructura del proyecto
 
 ```text
@@ -189,10 +262,15 @@ LibreApp-Mobile/
 ├── models.py                  # Modelos según los Resources de la API
 ├── validators.py              # Validaciones locales de formularios
 ├── requirements.txt
+├── scripts/
+│   └── probar_autenticacion.py # Prueba de login por perfil contra la API real (sin guardar credenciales)
+├── tests/
+│   └── prueba_flujo_autenticacion.py # Flujo de sesión completo con API simulada
 ├── services/
 │   ├── __init__.py            # Services: agrupa un único ApiClient
 │   ├── api_client.py          # Cliente HTTP central y errores HTTP
-│   ├── auth_service.py        # /login, /me, /logout
+│   ├── auth_service.py        # /login, /me, /logout y restauración de sesión
+│   ├── session_store.py       # Token en almacenamiento seguro
 │   ├── books_service.py       # /books
 │   ├── categories_service.py  # /categories
 │   ├── loans_service.py       # /loans y approve/reject/return
@@ -201,7 +279,7 @@ LibreApp-Mobile/
 ├── ui/
 │   ├── components.py          # Controles reutilizables
 │   ├── theme.py               # Temas claro/oscuro y colores de estado
-│   └── screens/               # Una pantalla por módulo
+│   └── screens/               # Una pantalla por módulo (login, error de sesión, ...)
 └── .vscode/                   # Configuración de ejecución en VS Code
 ```
 
@@ -255,7 +333,7 @@ Contrato verificado contra el código del backend (`main` en `ae60a7d`, 2026-12-
 
 - **Autores:** no existe `/authors` en la API (producción responde 404). La gestión de autores solo está en la web. Para crear un libro se necesita `author_id`, y desde el móvil los autores solo se conocen a través de los libros ya existentes (`author: {id, name}`).
 - **Registro de usuarios:** no hay endpoint de registro; los campos `documento` y `telefono` del usuario no se exponen en la API.
-- **Token inválido en producción:** `GET /me` con un token inválido responde **500 "Server Error"** en lugar de 401 (verificado el 2026-12-04). Hay que revisarlo en el backend para que la app pueda distinguir una sesión vencida de una caída del servidor.
+- **Token inválido en producción (500):** cualquier token con formato válido que no existe responde **500** en lugar de 401, en todas las rutas protegidas. El fallo ocurre exactamente cuando Sanctum consulta la tabla `personal_access_tokens` (causa probable: la migración de esa tabla no se ha aplicado en producción, pendiente de confirmar en los logs de Render). Mientras tanto, si `GET /me` responde 500 al reabrir la app, se ofrece reintentar o cerrar sesión en lugar de suponer que el token es inválido.
 - **Fechas:** `loan_date`, `due_date` y `return_date` se serializan como fecha-hora ISO (`AAAA-MM-DDT00:00:00.000000Z`), no como `AAAA-MM-DD`.
 - **Errores de reglas de préstamo:** devuelven **422**, no 409:
   - máximo 3 préstamos: `errors.loan`;

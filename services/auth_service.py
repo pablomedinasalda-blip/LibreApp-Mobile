@@ -22,6 +22,20 @@ class AuthService:
         self.current_user = User.from_json(payload["user"])
         return token, self.current_user
 
+    async def restore(self, token: str) -> User:
+        """Valida un token guardado consultando GET /me.
+
+        Si la API lo rechaza, el token se descarta del cliente y la excepción
+        se propaga para que la interfaz decida qué mostrar.
+        """
+        self.client.set_token(token)
+        try:
+            return await self.me()
+        except ApiError:
+            self.client.set_token(None)
+            self.current_user = None
+            raise
+
     async def me(self) -> User:
         payload = await self.client.get("/me")
         self.current_user = User.from_json(payload["user"])

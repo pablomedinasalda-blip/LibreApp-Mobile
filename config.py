@@ -25,6 +25,6 @@ DEVICE_NAME = "libreapp-mobile"
 DEFAULT_PER_PAGE = 15
 MAX_PER_PAGE = 100
 
-# Claves de almacenamiento local (SharedPreferences).
+# Claves de almacenamiento local: el token va en almacenamiento seguro y el tema en SharedPreferences.
 STORAGE_TOKEN_KEY = "libreapp.token"
 STORAGE_THEME_KEY = "libreapp.theme_mode"
