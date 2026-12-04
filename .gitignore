@@ -1,0 +1,62 @@
+# Instrucciones internas de desarrollo (no se versionan)
+/CLAUDE.md
+/claude.md
+/.claude/
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+secrets.json
+credentials.json
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Compilación y distribución (flet build / pyinstaller)
+build/
+dist/
+*.egg-info/
+*.spec
+*.apk
+*.aab
+
+# Almacenamiento local de Flet durante desarrollo
+storage/
+
+# Logs y temporales
+*.log
+logs/
+*.tmp
+*.bak
+*.swp
+*~
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores (se comparten solo los archivos de VS Code útiles para ejecutar)
+.idea/
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/extensions.json
