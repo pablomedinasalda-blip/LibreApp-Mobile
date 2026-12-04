@@ -1,27 +1,172 @@
-"""Pantalla: Categorías."""
+"""Pantalla: Categorías.
+
+- Todos: listado con búsqueda, número de libros, libros agrupados por
+  categoría y gráficos (PieChart de distribución y BarChart comparativo)
+  construidos con books_count de la API.
+- Administrador: crear, editar y eliminar (409 si tiene libros).
+"""
 
 import flet as ft
 
-from ui.components import PendingScreen
+import validators
+from models import Category
+from services.api_client import ApiError
+from ui import theme
+from ui.components import card, confirm_dialog, primary_button, text_field
+from ui.screens.base import Screen
+from ui.theme import Palette, Size, Space
+from ui.widgets import (
+    Column,
+    DataTableView,
+    SearchField,
+    search_text,
+    bar_chart,
+    chart_card,
+    detail_row,
+    form_dialog,
+    icon_action,
+    pie_chart,
+    section_header,
+    state_view,
+)
 
 
 @ft.control
-class CategoriesScreen(PendingScreen):
-    admin: bool = False
-
+class CategoriesScreen(Screen):
     def init(self):
-        self.icon = ft.Icons.GRID_VIEW
-        if self.admin:
-            self.title = "Gestión de categorías"
-            self.subtitle = "Clasificación de los libros de la biblioteca."
-            self.description = (
-                "Listado y administración de categorías con búsqueda. Una categoría con "
-                "libros asociados no se puede eliminar (409)."
-            )
-            self.endpoints = ["GET /categories", "POST /categories", "PATCH /categories/{id}", "DELETE /categories/{id}"]
-        else:
-            self.title = "Categorías"
-            self.subtitle = "Explora los libros por categoría."
-            self.description = "Listado de categorías con búsqueda y número de libros por categoría."
-            self.endpoints = ["GET /categories"]
+        self.title = "Gestión de categorías" if self.is_admin else "Categorías"
+        self.subtitle = "Clasificación de los libros de la biblioteca."
         super().init()
+
+    def build_content(self):
+        self._search = SearchField(hint="Buscar por nombre o slug...", on_search=lambda q: self._table.reload(reset_page=True))
+        self._table = DataTableView(
+            columns_spec=[Column("Nombre"), Column("Slug"), Column("Descripción"), Column("Libros", numeric=True), Column("Acciones")],
+            fetch=lambda page, sort, direction: self.services.categories.list(page=page, search=search_text(self._search) or None),
+            row_cells=self._row,
+            empty_message="No hay categorías que coincidan con la búsqueda.",
+        )
+        self._charts = ft.ResponsiveRow(spacing=Space.L, run_spacing=Space.L, controls=[ft.Container(state_view("loading"), col=12)])
+        actions = [primary_button("Nueva categoría", icon=ft.Icons.ADD, on_click=lambda e: self._form())] if self.is_admin else []
+        return [
+            section_header("Libros por categoría", "Distribución calculada con el número de libros de cada categoría."),
+            self._charts,
+            card(self._search, mobile=self.mobile),
+            section_header("Categorías registradas", actions=actions),
+            self._table,
+        ]
+
+    async def load(self):
+        await self._load_charts()
+
+    async def _load_charts(self):
+        try:
+            categories = await self.services.categories.list_all()
+        except ApiError as error:
+            self._charts.controls = [ft.Container(state_view("error", error.message), col=12)]
+            self.update()
+            return
+        data = sorted(((c.name, c.books_count or 0) for c in categories), key=lambda x: -x[1])
+        self._charts.controls = [
+            chart_card("Distribución de libros (PieChart)", pie_chart(data), mobile=self.mobile),
+            chart_card("Comparativo por categoría (BarChart)", bar_chart(data[:8]), "Las 8 categorías con más libros.", mobile=self.mobile),
+        ]
+        self.update()
+
+    def _row(self, c: Category):
+        actions = [icon_action(ft.Icons.LIBRARY_BOOKS_OUTLINED, "Ver libros", lambda e, c=c: self.page.run_task(self._books, c))]
+        if self.is_admin:
+            actions += [
+                icon_action(ft.Icons.EDIT_OUTLINED, "Editar", lambda e, c=c: self._form(c)),
+                icon_action(ft.Icons.DELETE_OUTLINE, "Eliminar", lambda e, c=c: self._confirm_delete(c), color=Palette.DANGER),
+            ]
+        return [
+            ft.Text(c.name, weight=ft.FontWeight.W_700, color=theme.TITLE),
+            ft.Text(c.slug, size=Size.SMALL, font_family="monospace"),
+            ft.Text(c.description or "—", size=Size.SMALL, max_lines=2, width=260),
+            ft.Text(str(c.books_count or 0), size=Size.SMALL),
+            ft.Row(actions, spacing=0),
+        ]
+
+    async def _refresh(self):
+        await self._table.reload()
+        await self._load_charts()
+
+    async def _books(self, category: Category):
+        """Libros agrupados en la categoría (GET /books?category_id=)."""
+        try:
+            result = await self.services.books.list(category_id=category.id, per_page=100, sort="title", direction="asc")
+        except ApiError as error:
+            self.notify(error.message, "error")
+            return
+        rows = [
+            detail_row(b.title, f"{b.author.name if b.author else '—'} · {b.copies_available}/{b.copies_total} disponibles{'' if b.active else ' · inactivo'}")
+            for b in result.items
+        ] or [state_view("empty", "Esta categoría todavía no tiene libros.")]
+        dialog = ft.AlertDialog(
+            title=ft.Text(f"{category.name} · {result.total} libro{'s' if result.total != 1 else ''}"),
+            content=ft.Container(width=560, content=ft.Column(rows, tight=True, scroll=ft.ScrollMode.AUTO, spacing=Space.S)),
+            actions=[ft.TextButton(content="Cerrar", on_click=lambda e: self._close(dialog))],
+        )
+        self.page.show_dialog(dialog)
+
+    def _form(self, category: Category | None = None):
+        f = {
+            "name": text_field(label="Nombre", value=category.name if category else "", max_length=191),
+            "slug": text_field(label="Slug", value=category.slug if category else "", max_length=191, helper="Minúsculas, números y guiones."),
+            "description": text_field(label="Descripción", value=category.description or "" if category else "", multiline=True, min_lines=2, max_lines=5),
+        }
+
+        def suggest_slug(e):
+            if not category and not (f["slug"].value or "").strip():
+                f["slug"].value = validators.slugify(f["name"].value or "")
+                f["slug"].update()
+
+        f["name"].on_blur = suggest_slug
+
+        def values():
+            return {
+                "name": (f["name"].value or "").strip(),
+                "slug": (f["slug"].value or "").strip(),
+                "description": (f["description"].value or "").strip() or None,
+            }
+
+        async def save():
+            if category:
+                await self.services.categories.update(category.id, values())
+            else:
+                await self.services.categories.create(values())
+            await self._refresh()
+            return "Categoría actualizada correctamente." if category else "Categoría creada correctamente."
+
+        return form_dialog(
+            self.page,
+            "Editar categoría" if category else "Nueva categoría",
+            fields=f,
+            controls=list(f.values()),
+            on_save=save,
+            validate=lambda: validators.validate_category(values()),
+        )
+
+    def _confirm_delete(self, category: Category):
+        async def delete():
+            try:
+                await self.services.categories.delete(category.id)
+            except ApiError as error:
+                self.notify(error.message, "error")
+                return
+            self.notify(f"La categoría «{category.name}» se eliminó correctamente.", "success")
+            await self._refresh()
+
+        confirm_dialog(
+            self.page,
+            "Eliminar categoría",
+            f"¿Eliminar «{category.name}»? Si tiene libros asociados, la API lo impedirá.",
+            "Eliminar",
+            delete,
+            danger=True,
+        )
+
+    def _close(self, dialog):
+        dialog.open = False
+        self.page.update()
