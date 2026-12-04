@@ -130,7 +130,7 @@ async def run(page: ft.Page) -> None:
         saved = await app.session.load_token()
         check("login admin → token en almacenamiento seguro", saved in api.tokens)
         check("contraseña borrada del formulario tras el login", login._password.value == "")
-        check("menú admin", drawer_labels(app) == ["Dashboard", "Libros", "Registrar libro", "Categorías", "Préstamos", "Departamentos"])
+        check("menú admin", drawer_labels(app) == ["Dashboard", "Libros", "Autores", "Categorías", "Préstamos", "Departamentos"])
 
         await app.restore_session()
         check("reabrir la app: sesión restaurada con GET /me", app.view == "shell" and api.calls[-1] == "GET /me")
