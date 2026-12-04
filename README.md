@@ -282,7 +282,7 @@ pip install -r requirements-dev.txt
 
 | Prueba | Qué cubre | Backend | Resultado |
 |---|---|---|---|
-| `pytest` (`tests/test_unitarias.py`) | Traducción de mensajes, fechas, validaciones, modelos y cliente HTTP simulado (401, 403, 404, 409, 422, 429, 500, sin conexión, filtros y portada multipart) | Ninguno | 22/22 |
+| `pytest` (`tests/test_unitarias.py`) | Traducción de mensajes, fechas, validaciones, modelos y cliente HTTP simulado (401, 403, 404, 409, 422, 429, 500, sin conexión, filtros y portada multipart) | Ninguno | 23/23 |
 | `pytest -m integration` (`tests/test_integracion_api.py`) | Permisos por rol, 401 sin token, CRUD de autores, categorías y libros, filtros, orden y paginación, ciclo completo del préstamo con historial, rechazo, límite de 3 préstamos y dashboard | Local | 9/9 |
 | `tests/prueba_interfaz_modulos.py` | La app real de Flet usada como un usuario: validaciones junto al campo, 422 del servidor, 409, CRUD desde formularios, solicitud y aprobación de préstamos, historial y actualización del dashboard | Local | 16/16 |
 | `tests/prueba_flujo_autenticacion.py` | Flujo de sesión completo (login, restauración, 401, 429, sin conexión, cierre) | Simulado | 17/17 |
@@ -308,6 +308,7 @@ La app no tiene base de datos propia: lee y escribe a través de la API del mism
 - Lo que se crea o cambia en el móvil aparece en la web en la siguiente carga, y al revés.
 - Las pantallas recargan sus datos después de cada operación y al volver a abrirlas.
 - Las validaciones de los formularios siguen las mismas reglas que la API y la web.
+- Como en la web, las tablas muestran un número consecutivo («N.º») y no el id interno, que en TiDB salta por bloques (1, 2030001…).
 - Los mensajes de éxito y de error son los mismos textos que muestra la web para la misma operación.
 
 La sincronización se verificó en producción con `scripts/probar_sincronizacion.py --con-web`. La prueba:
@@ -325,7 +326,7 @@ La sincronización se verificó en producción con `scripts/probar_sincronizacio
 La configuración está en `pyproject.toml`:
 
 - identificador `website.libreapp.libreapp` y archivo `LibreApp.apk`, fijados con `bundle_id` y `artifact` para que cada compilación actualice la app instalada;
-- versión `1.0.1`;
+- versión `1.0.2`;
 - permiso `INTERNET`;
 - color de la pantalla de inicio.
 
@@ -348,7 +349,7 @@ flet build apk --yes
 |---|---|
 | Archivo | `build/apk/LibreApp.apk` (147 MB) |
 | Identificador | `website.libreapp.libreapp` |
-| Versión | `1.0.1` (código 2) |
+| Versión | `1.0.2` (código 3) |
 | Android | 7.0 o superior (`minSdk` 24, `targetSdk` 36) |
 | Arquitecturas | `arm64-v8a`, `armeabi-v7a` y `x86_64` en un único APK |
 | Firma | Certificado de depuración de Android |
@@ -390,7 +391,7 @@ adb install -r build/apk/LibreApp.apk    # -r actualiza conservando la sesión
 
 En el teléfono no se inició sesión durante la verificación.
 
-La versión 1.0.1 se instaló encima con `adb install -r`. Android la aceptó como actualización (misma firma, código 2, una sola app instalada) y la app arrancó sin errores en `logcat`.
+Las versiones 1.0.1 y 1.0.2 se instalaron encima con `adb install -r`. Android las aceptó como actualizaciones (misma firma, códigos 2 y 3, una sola app instalada). La 1.0.1 arrancó sin errores en `logcat`.
 
 **Emulador** (Android 15, API 35, Pixel 6), con una variante de prueba apuntada a una copia local del backend con almacenamiento S3 local. Recorrió el flujo completo sin errores en `logcat`:
 
