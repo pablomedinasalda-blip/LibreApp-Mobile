@@ -9,7 +9,6 @@ import re
 from typing import Optional
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-ISBN_PATTERN = re.compile(r"^[0-9Xx-]+$")
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -50,12 +49,6 @@ def integer_in_range(
     return None
 
 
-def isbn(value: Optional[str]) -> Optional[str]:
-    if value and not ISBN_PATTERN.match(value.strip()):
-        return "El ISBN solo puede contener números, guiones y la letra X."
-    return None
-
-
 def slug(value: Optional[str]) -> Optional[str]:
     if value and not SLUG_PATTERN.match(value.strip()):
         return "El slug solo admite minúsculas, números y guiones."
@@ -84,7 +77,7 @@ def validate_book(values: dict) -> dict[str, str]:
     isbn_value = (values.get("isbn") or "").strip()
     checks = {
         "title": first_error(required(title, "El título"), max_length(title, 191, "El título")),
-        "isbn": first_error(required(isbn_value, "El ISBN"), max_length(isbn_value, 191, "El ISBN"), isbn(isbn_value)),
+        "isbn": first_error(required(isbn_value, "El ISBN"), max_length(isbn_value, 191, "El ISBN")),
         "author_id": None if values.get("author_id") else "Selecciona un autor.",
         "category_id": None if values.get("category_id") else "Selecciona una categoría.",
         "year": integer_in_range(values.get("year"), 1000, 9999, "El año"),

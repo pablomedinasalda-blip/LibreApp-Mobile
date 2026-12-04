@@ -32,6 +32,7 @@ config.STORAGE_TOKEN_KEY = "libreapp.token.pruebas"
 import flet as ft  # noqa: E402
 
 import main as app_main  # noqa: E402
+import validators  # noqa: E402
 
 TAG = f"PRUEBA-UI-{uuid.uuid4().hex[:5]}"
 ISBN = f"978-{uuid.uuid4().int % 10**10:010d}"  # ISBN válido: dígitos y guiones
@@ -95,7 +96,8 @@ async def run(page: ft.Page):
         await click(dialog.actions[-1])
         check("validación local: el nombre vacío se marca junto al campo", field(dialog, "Nombre").error == "El nombre es obligatorio.")
         field(dialog, "Nombre").value = f"{TAG} Categoría"
-        field(dialog, "Slug").value = "slug-que-no-existe-" + uuid.uuid4().hex[:4]
+        field(dialog, "Nombre").on_change(None)
+        check("el slug se genera a partir del nombre, como en la web", field(dialog, "Slug").value == validators.slugify(f"{TAG} Categoría") and field(dialog, "Slug").read_only)
         await click(dialog.actions[-1])
         await asyncio.sleep(1.5)
         names = [c.name for c in categories._table.result.items] if categories._table.result else []
@@ -104,10 +106,10 @@ async def run(page: ft.Page):
 
         category = (await app.services.categories.list(search=TAG)).items[0]
         dialog = categories._form()
-        field(dialog, "Nombre").value = "Duplicada"
-        field(dialog, "Slug").value = category.slug
+        field(dialog, "Nombre").value = category.name
+        field(dialog, "Nombre").on_change(None)
         await click(dialog.actions[-1])
-        check("422 del servidor: slug repetido mostrado junto al campo", field(dialog, "Slug").error == "El valor de slug ya está registrado.")
+        check("422 del servidor: nombre repetido mostrado junto al campo", field(dialog, "Nombre").error == "Ya existe una categoría con ese nombre.")
         dialog.open = False
         page.update()
 

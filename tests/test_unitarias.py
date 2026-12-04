@@ -63,11 +63,13 @@ def test_fechas_iso_y_relativas():
 # ---------------------------------------------------------------- validaciones
 
 def test_validacion_de_libros():
-    errores = validators.validate_book({"title": "", "isbn": "97 8", "copies_total": "0", "copies_available": "1", "year": "20"})
+    errores = validators.validate_book({"title": "", "isbn": "", "copies_total": "0", "copies_available": "1", "year": "20"})
     assert set(errores) == {"title", "isbn", "author_id", "category_id", "year", "copies_total", "copies_available"}
     valido = {"title": "Rayuela", "isbn": "978-84-376-0494-7", "author_id": 1, "category_id": 1, "year": "1963", "copies_total": "2", "copies_available": "2"}
     assert validators.validate_book(valido) == {}
     assert "copies_available" in validators.validate_book({**valido, "copies_available": "3"})
+    assert validators.validate_book({**valido, "isbn": "PRUEBA-ABC-1"}) == {}  # el backend acepta cualquier texto
+    assert "isbn" in validators.validate_book({**valido, "isbn": "9" * 192})
 
 
 def test_validacion_de_categorias_autores_y_notas():

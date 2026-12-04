@@ -10,7 +10,7 @@ import flet as ft
 
 import validators
 from models import Category
-from services.api_client import ApiError
+from services.api_client import ApiError, ValidationError
 from ui import theme
 from ui.components import card, confirm_dialog, primary_button, text_field
 from ui.screens.base import Screen
@@ -113,16 +113,16 @@ class CategoriesScreen(Screen):
     def _form(self, category: Category | None = None):
         f = {
             "name": text_field(label="Nombre", value=category.name if category else "", max_length=191),
-            "slug": text_field(label="Slug", value=category.slug if category else "", max_length=191, helper="Minúsculas, números y guiones."),
+            # Como en la web, el slug se genera a partir del nombre (Str::slug) y no se edita a mano.
+            "slug": text_field(label="Slug", value=category.slug if category else "", read_only=True, helper="Se genera a partir del nombre."),
             "description": text_field(label="Descripción", value=category.description or "" if category else "", multiline=True, min_lines=2, max_lines=5),
         }
 
-        def suggest_slug(e):
-            if not category and not (f["slug"].value or "").strip():
-                f["slug"].value = validators.slugify(f["name"].value or "")
-                f["slug"].update()
+        def update_slug(e):
+            f["slug"].value = validators.slugify(f["name"].value or "")
+            f["slug"].update()
 
-        f["name"].on_blur = suggest_slug
+        f["name"].on_change = update_slug
 
         def values():
             return {
@@ -132,10 +132,16 @@ class CategoriesScreen(Screen):
             }
 
         async def save():
-            if category:
-                await self.services.categories.update(category.id, values())
-            else:
-                await self.services.categories.create(values())
+            try:
+                if category:
+                    await self.services.categories.update(category.id, values())
+                else:
+                    await self.services.categories.create(values())
+            except ValidationError as error:
+                # Un slug repetido equivale a un nombre repetido (la web valida el nombre como único).
+                if error.field_error("slug") and not error.field_error("name"):
+                    error.errors["name"] = ["Ya existe una categoría con ese nombre."]
+                raise
             await self._refresh()
             return "Categoría actualizada correctamente." if category else "Categoría creada correctamente."
 
