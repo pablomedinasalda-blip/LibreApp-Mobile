@@ -203,7 +203,11 @@ source .venv/bin/activate
 LIBREAPP_API_URL=http://127.0.0.1:8080/api/v1 python main.py   # o :8000 según la opción
 ```
 
-La base de datos local empieza vacía: hay que crear al menos un usuario `admin` y otro `reader` desde la web local para probar el login.
+La base de datos local empieza vacía. Para probar el login, registra dos cuentas en la web local (el registro siempre crea lectores) y convierte una en administrador:
+
+```bash
+php artisan tinker --execute "App\Models\User::where('email', 'correo-del-admin')->update(['role' => 'admin']);"
+```
 
 ## Pruebas de autenticación (admin y reader)
 
@@ -283,7 +287,7 @@ pip install -r requirements-dev.txt
 | `tests/prueba_interfaz_modulos.py` | La app real de Flet usada como un usuario: validaciones junto al campo, 422 del servidor, 409, CRUD desde formularios, solicitud y aprobación de préstamos, historial y actualización del dashboard | Local | 15/15 |
 | `tests/prueba_flujo_autenticacion.py` | Flujo de sesión completo (login, restauración, 401, 429, sin conexión, cierre) | Simulado | 17/17 |
 | `scripts/probar_autenticacion.py admin\|reader` | Login real por perfil con lecturas y revocación del token | Producción | Correcto con ambos perfiles |
-| `scripts/probar_sincronizacion.py [--con-web]` | Sincronización web ↔ móvil, portada firmada y préstamo entre roles; limpia lo que crea | Producción o local | 24/24 en local (con S3 local) |
+| `scripts/probar_sincronizacion.py [--con-web]` | Sincronización web ↔ móvil, portada firmada y préstamo entre roles; limpia lo que crea | Producción | Correcto en producción con `--con-web` |
 
 Las pruebas de integración y de interfaz **crean registros**, así que se niegan a ejecutarse contra producción. Usan una copia local del backend:
 
@@ -297,9 +301,33 @@ python tests/prueba_interfaz_modulos.py
 
 `scripts/probar_sincronizacion.py` sí está pensado para producción: pide las credenciales sin mostrarlas, usa el prefijo `PRUEBA-SYNC` y elimina al terminar el préstamo, el libro (con su portada del bucket), la categoría y el autor que creó.
 
+## Sincronización con LibreApp Web
+
+La app no tiene base de datos propia: lee y escribe a través de la API del mismo backend que sirve la web. Por eso:
+
+- Lo que se crea o cambia en el móvil aparece en la web en la siguiente carga, y al revés.
+- Las pantallas recargan sus datos después de cada operación y al volver a abrirlas.
+
+La sincronización se verificó en producción con `scripts/probar_sincronizacion.py --con-web`. La prueba:
+
+1. Crea un autor, una categoría y un libro con portada desde la API, y los encuentra en el catálogo público de la web.
+2. Descarga la portada con su URL firmada.
+3. Hace que el lector solicite el libro, que el administrador rechace la solicitud y que el lector la elimine, revisando el historial.
+4. Desactiva el libro y comprueba que la web deja de mostrarlo.
+5. Compara el catálogo web con la API.
+6. Lee desde la API una categoría creada en la web.
+7. Elimina todo lo que creó.
+
 ## Generar el APK de Android
 
-La configuración está en `pyproject.toml` (identificador `website.libreapp.libreapp`, permiso `INTERNET`, color de la pantalla de inicio). La primera vez, Flet descarga Flutter, el JDK y el SDK de Android (unos 4 GB):
+La configuración está en `pyproject.toml`:
+
+- identificador `website.libreapp.libreapp`;
+- versión `1.0.0`;
+- permiso `INTERNET`;
+- color de la pantalla de inicio.
+
+La primera vez, Flet descarga Flutter, el JDK y el SDK de Android (unos 4 GB):
 
 ```bash
 source .venv/bin/activate
@@ -307,30 +335,70 @@ flet build apk --yes
 # Resultado: build/apk/LibreApp.apk
 ```
 
-Instalación en un dispositivo con depuración USB activada: `adb install -r build/apk/LibreApp.apk`.
-
 - El APK usa la API de producción (`config.PRODUCTION_API_URL`).
 - El token se guarda en el almacén seguro de Android (Keystore) mediante `flet-secure-storage`.
 - La tipografía Figtree va dentro del APK (`assets/fonts/`).
 - Los gráficos usan `flet-charts`, que se empaqueta como extensión de Flutter.
 
+### Características del APK actual
+
+| Dato | Valor |
+|---|---|
+| Archivo | `build/apk/LibreApp.apk` (147 MB) |
+| Identificador | `website.libreapp.libreapp` |
+| Versión | `1.0.0` (código 1) |
+| Android | 7.0 o superior (`minSdk` 24, `targetSdk` 36) |
+| Arquitecturas | `arm64-v8a`, `armeabi-v7a` y `x86_64` en un único APK |
+| Firma | Certificado de depuración de Android |
+
+**Una arquitectura por APK.** `flet build apk --split-per-abi` genera un APK por arquitectura, mucho más pequeño. La mayoría de los teléfonos actuales usan `arm64-v8a`.
+
+**Nueva versión.** Sube `version` en `pyproject.toml` y compila con un número de compilación mayor que el anterior, por ejemplo `flet build apk --yes --build-number 2`. Android solo acepta como actualización un APK con un número de compilación (`versionCode`) mayor.
+
+**Firma.** El APK está firmado con la clave de depuración del equipo que lo compila (`~/.android/debug.keystore`):
+
+- Sirve para instalarlo directamente, pero no para publicarlo en Google Play.
+- Android solo actualiza la app si la nueva versión tiene la misma firma. Un APK compilado en otro equipo tendrá otra firma, y antes de instalarlo hay que desinstalar la versión anterior.
+
+### Instalación en Android
+
+**Por USB:**
+
+1. En el teléfono, activa *Opciones de desarrollador* (pulsa 7 veces *Número de compilación*) y, dentro de ellas, *Depuración USB*.
+2. Conecta el teléfono y acepta la huella del equipo.
+3. Instala:
+
+```bash
+adb devices                              # el teléfono debe aparecer como «device»
+adb install -r build/apk/LibreApp.apk    # -r actualiza conservando la sesión
+```
+
+**Sin cable:** copia `LibreApp.apk` al teléfono, ábrelo desde *Archivos* y permite instalar aplicaciones de esa fuente cuando Android lo pida.
+
+**Distribución.** El APK no se versiona en Git: `*.apk` y `build/` están en `.gitignore`, y GitHub rechaza archivos de más de 100 MB. Se entrega por separado o se genera con `flet build apk`.
+
 ### Verificación en Android (2026-12-04)
 
-APK de 147 MB (`arm64-v8a`, `armeabi-v7a`, `x86_64`; `minSdk` de Flet, `targetSdk` 36) probado en un emulador Android 15 (API 35, Pixel 6):
+**Teléfono real** (Samsung Galaxy SM-S938B, Android 17, `arm64-v8a`), instalado por USB con `adb install -r`:
 
-- La versión de producción abre la pantalla de inicio de sesión con Figtree y el diseño de la web.
-- Una variante de prueba apuntada a la copia local del backend (con S3 local) recorrió el flujo completo sin errores en `logcat`:
-  - login de administrador;
-  - dashboard con los gráficos de barras, circular y de líneas;
-  - sesión restaurada tras cerrar y reabrir la app (token en el almacén seguro);
-  - tabla de libros;
-  - alta de un libro con portada elegida en el selector de archivos de Android;
-  - cierre de sesión con confirmación;
-  - login de lector con su menú;
-  - catálogo con portadas firmadas;
-  - solicitud de préstamo (queda `pending` con su evento `created`) y «Mis préstamos».
+- La app se instala y se abre.
+- Muestra la pantalla de inicio de sesión con la tipografía y el diseño de la web, en tema oscuro siguiendo el del sistema.
+- No hay errores en `logcat`.
+- «Probar conexión con el servidor» responde «Servidor disponible: respondió con 33 departamentos» desde `https://libreapp.website/api/v1`.
 
-No se ha probado en un teléfono físico. Para validar el APK de producción con cuentas reales, basta con instalarlo e iniciar sesión.
+En el teléfono no se inició sesión durante la verificación.
+
+**Emulador** (Android 15, API 35, Pixel 6), con una variante de prueba apuntada a una copia local del backend con almacenamiento S3 local. Recorrió el flujo completo sin errores en `logcat`:
+
+- login de administrador;
+- dashboard con los gráficos de barras, circular y de líneas;
+- sesión restaurada tras cerrar y reabrir la app (token en el almacén seguro);
+- tabla de libros;
+- alta de un libro con portada elegida en el selector de archivos de Android;
+- cierre de sesión con confirmación;
+- login de lector con su menú;
+- catálogo con portadas firmadas;
+- solicitud de préstamo (queda `pending` con su evento `created`) y «Mis préstamos».
 
 ## Estructura del proyecto
 
