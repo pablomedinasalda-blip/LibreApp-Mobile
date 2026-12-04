@@ -1,6 +1,11 @@
-"""Pantalla: inicio de sesión contra POST /login."""
+"""Pantalla: inicio de sesión contra POST /login.
+
+Reproduce el login de LibreApp Web (auth/login.blade.php y layouts/guest.blade.php):
+fondo con degradado navy, tarjeta blanca, etiquetas sobre los campos y botón navy.
+"""
 
 from dataclasses import field
+from datetime import date
 from typing import Awaitable, Callable
 
 import flet as ft
@@ -17,77 +22,172 @@ from services.api_client import (
     ValidationError,
 )
 from ui import theme
-from ui.components import LoadingIndicator
+from ui.components import LoadingIndicator, labeled_field, link_button, muted_text, text_field
+from ui.theme import Palette, Radius, Size, Space
 
 EMAIL_MAX_LENGTH = 255
+CARD_PADDING_DESKTOP = 40
+CARD_PADDING_MOBILE = 24
 
 
 @ft.control
-class LoginScreen(ft.Column):
+class LoginScreen(ft.Container):
     # Estado solo de Python: no se serializa hacia el cliente Flet.
     services: Services | None = field(default=None, metadata={"skip": True})
     on_success: Callable[[str, User], Awaitable[None]] | None = field(default=None, metadata={"skip": True})
+    on_toggle_theme: Callable[..., Awaitable[None]] | None = field(default=None, metadata={"skip": True})
     notice: str = ""
+    mobile: bool = False
+    dark_mode: bool = False
 
     def init(self):
-        self.spacing = 16
-        self.scroll = ft.ScrollMode.AUTO
         self.expand = True
-        self.horizontal_alignment = ft.CrossAxisAlignment.CENTER
+        self.gradient = theme.LOGIN_GRADIENT
 
-        self._email = ft.TextField(
-            label="Correo electrónico",
-            prefix_icon=ft.Icons.EMAIL_OUTLINED,
+        self._email = text_field(
+            hint_text="ejemplo@correo.com",
             keyboard_type=ft.KeyboardType.EMAIL,
             autofill_hints=[ft.AutofillHint.EMAIL],
-            max_length=EMAIL_MAX_LENGTH,
             autofocus=True,
             on_change=self._clear_field_error,
             on_submit=self._focus_password,
         )
-        self._password = ft.TextField(
-            label="Contraseña",
-            prefix_icon=ft.Icons.LOCK_OUTLINE,
+        self._password = text_field(
+            hint_text="Ingresa tu contraseña",
             password=True,
             can_reveal_password=True,
             autofill_hints=[ft.AutofillHint.PASSWORD],
             on_change=self._clear_field_error,
             on_submit=self._submit,
         )
-        self._message = ft.Text(visible=False)
-        self._submit_button = ft.FilledButton(content="Ingresar", icon=ft.Icons.LOGIN, on_click=self._submit, expand=True)
+        self._message = ft.Text(visible=False, size=Size.NAV, weight=ft.FontWeight.W_600)
+        self._submit_button = ft.FilledButton(
+            content="Iniciar sesión",
+            on_click=self._submit,
+            expand=True,
+            height=54,
+            style=ft.ButtonStyle(
+                bgcolor=ft.Colors.PRIMARY,
+                color=ft.Colors.ON_PRIMARY,
+                shape=ft.RoundedRectangleBorder(radius=Radius.INPUT),
+                text_style=ft.TextStyle(size=16, weight=ft.FontWeight.W_700, font_family=theme.FONT_FAMILY),
+                elevation=0,
+            ),
+        )
         self._loading = LoadingIndicator(message="Iniciando sesión...", visible=False)
 
         if self.notice:
             self._show_message(self.notice, theme.WARNING)
 
-        form = ft.Column(
-            spacing=16,
+        self._card = ft.Container(
+            bgcolor=theme.SURFACE,
+            border_radius=Radius.LOGIN_CARD,
+            shadow=theme.Shadow.LOGIN_CARD,
+            padding=CARD_PADDING_MOBILE if self.mobile else CARD_PADDING_DESKTOP,
+            content=self._form(),
+        )
+        self._theme_button = ft.IconButton(
+            icon=ft.Icons.LIGHT_MODE_OUTLINED if self.dark_mode else ft.Icons.DARK_MODE_OUTLINED,
+            icon_color=Palette.WHITE,
+            tooltip="Cambiar tema",
+            on_click=self._toggle_theme,
+        )
+        self.content = ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Row([self._theme_button], alignment=ft.MainAxisAlignment.END),
+                # Ancho completo en móvil y una tarjeta de hasta ~460 px en pantallas grandes.
+                ft.ResponsiveRow(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    controls=[
+                        ft.Container(
+                            col={"xs": 12, "sm": 9, "md": 7, "lg": 5, "xl": 4},
+                            padding=ft.Padding.only(left=Space.L, right=Space.L, bottom=Space.SECTION),
+                            content=self._card,
+                        )
+                    ],
+                ),
+            ],
+        )
+
+    def _form(self) -> ft.Column:
+        logo = ft.Container(
+            width=64,
+            height=64,
+            border_radius=16,
+            bgcolor=Palette.NAVY,
+            shadow=theme.Shadow.HERO,
+            alignment=ft.Alignment.CENTER,
+            content=ft.Icon(ft.Icons.MENU_BOOK_OUTLINED, size=34, color=Palette.GOLD),
+        )
+        header = ft.Column(
+            spacing=Space.S,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                logo,
+                ft.Container(height=Space.S),
+                ft.Text(
+                    "Bienvenido a LibreApp",
+                    size=Size.LOGIN_TITLE,
+                    weight=ft.FontWeight.W_800,
+                    color=theme.TITLE,
+                    text_align=ft.TextAlign.CENTER,
+                ),
+                muted_text("Tu biblioteca virtual, siempre a tu alcance.", size=Size.NAV, text_align=ft.TextAlign.CENTER),
+            ],
+        )
+        return ft.Column(
+            spacing=Space.XL,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                ft.Icon(ft.Icons.LOCAL_LIBRARY_OUTLINED, size=56),
-                ft.Text("Iniciar sesión", size=24, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                ft.Text("Usa la misma cuenta de la biblioteca web.", size=13, text_align=ft.TextAlign.CENTER),
-                self._email,
-                self._password,
+                header,
+                ft.Container(height=Space.XS),
+                labeled_field("Correo electrónico", self._email),
+                ft.Column(
+                    spacing=Space.XS,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        labeled_field("Contraseña", self._password),
+                        ft.Row(
+                            [link_button("¿Olvidaste tu contraseña?", url=f"{config.WEB_URL}/forgot-password")],
+                            alignment=ft.MainAxisAlignment.END,
+                        ),
+                    ],
+                ),
                 self._message,
                 ft.Row([self._submit_button]),
                 self._loading,
-                ft.TextButton(
-                    content="Probar conexión con el servidor",
-                    icon=ft.Icons.WIFI_TETHERING,
-                    on_click=self._check_connection,
+                ft.Divider(height=1, color=theme.BORDER),
+                ft.Column(
+                    spacing=0,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        muted_text("¿Todavía no tienes una cuenta?", size=Size.NAV),
+                        link_button("Crear una cuenta", url=f"{config.WEB_URL}/register"),
+                        link_button("Probar conexión con el servidor", on_click=self._check_connection),
+                        muted_text(f"Servidor: {config.API_BASE_URL}", size=11, selectable=True),
+                    ],
                 ),
-                ft.Text(f"Servidor: {config.API_BASE_URL}", size=11, selectable=True, text_align=ft.TextAlign.CENTER),
+                muted_text(
+                    f"© {date.today().year} LibreApp Biblioteca Virtual. Todos los derechos reservados.",
+                    size=11,
+                    text_align=ft.TextAlign.CENTER,
+                ),
             ],
         )
-        # Ancho completo en móvil y una columna centrada en pantallas grandes.
-        self.controls = [
-            ft.ResponsiveRow(
-                alignment=ft.MainAxisAlignment.CENTER,
-                controls=[ft.Container(col={"xs": 12, "sm": 8, "md": 6, "lg": 4}, padding=ft.Padding.only(top=24), content=form)],
-            )
-        ]
+
+    def set_mobile(self, mobile: bool) -> None:
+        """Ajusta el relleno de la tarjeta al cruzar el punto de corte, sin perder lo escrito."""
+        if mobile != self.mobile:
+            self.mobile = mobile
+            self._card.padding = CARD_PADDING_MOBILE if mobile else CARD_PADDING_DESKTOP
+            self.update()
+
+    async def _toggle_theme(self, e):
+        if self.on_toggle_theme:
+            await self.on_toggle_theme(e)
 
     # ---- validación ---------------------------------------------------
 
@@ -145,7 +245,7 @@ class LoginScreen(ft.Column):
             wait = f" Espera {error.retry_after} segundos" if error.retry_after else " Espera un minuto"
             self._show_message(f"Demasiados intentos de inicio de sesión.{wait} y vuelve a intentarlo.", theme.WARNING)
         elif isinstance(error, (ConnectionFailedError, RequestTimeoutError)):
-            self._show_message(f"{error.message} Pulsa «Ingresar» para reintentar.", theme.ERROR)
+            self._show_message(f"{error.message} Pulsa «Iniciar sesión» para reintentar.", theme.ERROR)
         else:
             self._show_message(error.message, theme.ERROR)
         self.update()

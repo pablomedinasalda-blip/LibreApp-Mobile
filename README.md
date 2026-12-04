@@ -6,6 +6,28 @@ La app no tiene base de datos propia: todos los datos se leen y escriben a trav�
 
 > **Estado actual:** está implementado el **módulo de autenticación**: inicio de sesión contra `POST /login`, token en almacenamiento seguro, restauración de sesión con `GET /me`, menú según el rol (`admin` / `reader`) y cierre de sesión con `POST /logout`. Los demás módulos (libros, categorías, préstamos, dashboard y departamentos) aún **no están implementados**. Sus pantallas lo indican de forma explícita y no muestran datos ficticios.
 
+## Identidad visual
+
+La app reproduce el sistema visual de LibreApp Web (`resources/css/app.css` y las vistas Blade), centralizado en [`ui/theme.py`](ui/theme.py) y [`ui/components.py`](ui/components.py). Las pantallas no definen colores ni medidas propias.
+
+| Elemento | Valor (igual que la web) |
+|---|---|
+| Colores de marca | Navy `#172b4d`, azul `#294c72`, dorado `#d9a441`, fondo `#f4f6fa` |
+| Texto | `#263449`; secundario `#718096`; bordes `#e5e9f0` |
+| Tipografía | Figtree (400 a 800); títulos de página en 24 px / 800 |
+| Tarjetas | Blancas, radio 15, borde y sombra suave |
+| Botones | Radio 9 (12 en el login); navy, dorado, secundario blanco y rojo de peligro |
+| Menú | Navy de 270 px, marca «L» dorada, «MENÚ PRINCIPAL» en dorado, activo en azul con borde dorado |
+| Estados de préstamo | Mismos colores que los badges de la web (pendiente, activo, devuelto, vencido, rechazado) |
+
+Diseño responsive con los mismos puntos de corte que la web:
+
+- **Hasta 767 px (móvil):** barra superior navy con el botón ☰ dorado y menú desplegable (`NavigationDrawer`); márgenes de 18 px.
+- **Desde 768 px (tablet y escritorio):** menú lateral fijo; márgenes de 24 px (tablet) o 30 px (escritorio).
+- El diseño cambia al redimensionar la ventana sin perder la sección ni lo escrito en el login.
+
+El tema oscuro (requisito del proyecto) no existe en la web: se deriva de la misma paleta navy.
+
 ## Proyectos y arquitectura
 
 LibreApp se compone de dos repositorios independientes, cada uno con su propio historial Git:
@@ -45,6 +67,7 @@ Ningún proyecto contiene al otro: no hay submódulos ni código del backend en 
 | flet-charts 1.1.4 | Gráficos del dashboard |
 | httpx 0.29 | Cliente HTTP asíncrono |
 | flet-secure-storage 1.1.4 | Token de sesión en el almacén seguro del sistema operativo |
+| Figtree (OFL) | Tipografía de LibreApp Web, incluida en `assets/fonts/` |
 | API LibreApp v1 (Laravel 12 + Sanctum) | Backend y autenticación por token Bearer |
 
 ## Requisitos previos
@@ -227,7 +250,7 @@ Menú por rol (la API sigue siendo la que autoriza cada operación):
 
 | `admin` | `reader` |
 |---|---|
-| Panel · Libros · Registrar libro · Categorías · Préstamos · Departamentos | Panel · Catálogo · Categorías · Mis préstamos · Departamentos |
+| Dashboard · Libros · Registrar libro · Categorías · Préstamos · Departamentos | Dashboard · Catálogo · Categorías · Mis préstamos · Departamentos |
 
 ## Estado de las pruebas
 
@@ -236,7 +259,7 @@ Menú por rol (la API sigue siendo la que autoriza cada operación):
 `tests/prueba_flujo_autenticacion.py` abre la app real de Flet y recorre el flujo de sesión contra un transporte HTTP **simulado** que reproduce las respuestas de `AuthController`. Usa cuentas ficticias que solo existen dentro de la simulación y una clave propia del almacenamiento seguro, así que no afecta a la sesión real.
 
 ```bash
-python tests/prueba_flujo_autenticacion.py      # resultado esperado: 16/16 comprobaciones correctas
+python tests/prueba_flujo_autenticacion.py      # resultado esperado: 17/17 comprobaciones correctas
 ```
 
 Cubre: validación local del formulario, 422, 429 con `Retry-After`, sin conexión, login `admin` y `reader` con su menú, token en almacenamiento seguro, restauración con `GET /me`, 401 en ruta protegida, 500 al restaurar y cierre de sesión.
@@ -277,9 +300,10 @@ LibreApp-Mobile/
 │   ├── dashboard_service.py   # /resumen
 │   └── departments_service.py # /departamentos
 ├── ui/
-│   ├── components.py          # Controles reutilizables
-│   ├── theme.py               # Temas claro/oscuro y colores de estado
+│   ├── components.py          # Componentes visuales reutilizables (menú, tarjetas, botones...)
+│   ├── theme.py               # Sistema visual: colores, tipografía, medidas y temas
 │   └── screens/               # Una pantalla por módulo (login, error de sesión, ...)
+├── assets/fonts/              # Figtree (tipografía de la web) y su licencia OFL
 └── .vscode/                   # Configuración de ejecución en VS Code
 ```
 

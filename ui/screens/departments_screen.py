@@ -1,4 +1,4 @@
-"""Pantalla: Departamentos."""
+"""Pantalla: Departamentos de Colombia."""
 
 import flet as ft
 
@@ -8,12 +8,9 @@ from ui.components import PendingScreen
 @ft.control
 class DepartmentsScreen(PendingScreen):
     def init(self):
-        self.title = "Departamentos"
+        self.title = "Departamentos de Colombia"
+        self.subtitle = "Información de API Colombia obtenida a través de LibreApp."
         self.icon = ft.Icons.MAP_OUTLINED
-        self.description = (
-            "Departamentos de Colombia obtenidos a través del backend LibreApp (API Colombia)."
-        )
-        self.endpoints = [
-            "GET /departamentos",
-        ]
+        self.description = "Listado de los departamentos con su capital, población, superficie y municipios."
+        self.endpoints = ["GET /departamentos"]
         super().init()

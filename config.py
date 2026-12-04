@@ -15,6 +15,9 @@ LOCAL_DOCKER_API_URL = "http://127.0.0.1:8080/api/v1"
 
 API_BASE_URL = os.getenv("LIBREAPP_API_URL", PRODUCTION_API_URL).rstrip("/")
 
+# Sitio web del mismo backend (registro y recuperación de contraseña solo existen en la web).
+WEB_URL = API_BASE_URL.removesuffix("/api/v1")
+
 # Tiempo máximo de espera por petición HTTP, en segundos.
 API_TIMEOUT = float(os.getenv("LIBREAPP_API_TIMEOUT", "15"))
 

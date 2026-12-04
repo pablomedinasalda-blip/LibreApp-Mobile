@@ -90,7 +90,7 @@ def check(label: str, ok: bool) -> None:
 
 
 def drawer_labels(app: app_main.LibreApp) -> list[str]:
-    return [d.label for d in app.drawer.controls if isinstance(d, ft.NavigationDrawerDestination)]
+    return app.nav_labels()
 
 
 async def run(page: ft.Page) -> None:
@@ -102,7 +102,7 @@ async def run(page: ft.Page) -> None:
         await app.session.clear()
         await app.start()
         login = app.body.content
-        check("sin token guardado se muestra el login", type(login).__name__ == "LoginScreen" and page.drawer is None)
+        check("sin token guardado se muestra el login", type(login).__name__ == "LoginScreen" and app.sidebar is None)
 
         calls = len(api.calls)
         await login._submit(None)
@@ -130,10 +130,14 @@ async def run(page: ft.Page) -> None:
         saved = await app.session.load_token()
         check("login admin → token en almacenamiento seguro", saved in api.tokens)
         check("contraseña borrada del formulario tras el login", login._password.value == "")
-        check("menú admin", drawer_labels(app) == ["Panel", "Libros", "Registrar libro", "Categorías", "Préstamos", "Departamentos"])
+        check("menú admin", drawer_labels(app) == ["Dashboard", "Libros", "Registrar libro", "Categorías", "Préstamos", "Departamentos"])
 
         await app.restore_session()
-        check("reabrir la app: sesión restaurada con GET /me", page.drawer is not None and api.calls[-1] == "GET /me")
+        check("reabrir la app: sesión restaurada con GET /me", app.view == "shell" and api.calls[-1] == "GET /me")
+
+        dialog = await app.confirm_logout()
+        dialog.actions[0].on_click(None)  # botón «Cancelar»
+        check("cancelar el diálogo de cierre de sesión lo cierra y mantiene la sesión", dialog.open is False and app.view == "shell")
 
         await app.logout()
         check(
@@ -145,7 +149,7 @@ async def run(page: ft.Page) -> None:
         login = app.body.content
         login._email.value, login._password.value = "lector@prueba.local", "clave-lector"
         await login._submit(None)
-        check("menú lector", drawer_labels(app) == ["Panel", "Catálogo", "Categorías", "Mis préstamos", "Departamentos"])
+        check("menú lector", drawer_labels(app) == ["Dashboard", "Catálogo", "Categorías", "Mis préstamos", "Departamentos"])
 
         api.tokens.clear()  # el servidor revoca el token (por ejemplo, desde otro dispositivo)
         try:

@@ -11,7 +11,7 @@ from services import Services
 from services.api_client import ApiError, UnauthorizedError
 from services.session_store import SessionStore
 from ui import theme
-from ui.components import LoadingIndicator, show_message
+from ui.components import LoadingIndicator, Sidebar, confirm_dialog, mobile_top_bar, show_message
 from ui.screens.book_form_screen import BookFormScreen
 from ui.screens.books_screen import BooksScreen
 from ui.screens.categories_screen import CategoriesScreen
@@ -27,10 +27,17 @@ SESSION_EXPIRED_NOTICE = "Tu sesión expiró o fue revocada. Inicia sesión nuev
 
 
 @dataclass(frozen=True)
+class ScreenContext:
+    services: Services
+    user: User
+    mobile: bool
+
+
+@dataclass(frozen=True)
 class Section:
     label: str
     icon: ft.IconData
-    factory: Callable[[Services], ft.Control]
+    factory: Callable[[ScreenContext], ft.Control]
     roles: tuple[str, ...] = (ROLE_ADMIN, ROLE_READER)
     reader_label: Optional[str] = None
 
@@ -38,19 +45,39 @@ class Section:
         return self.reader_label if role == ROLE_READER and self.reader_label else self.label
 
 
+# Mismos nombres e iconos (equivalentes de Material) que el menú de LibreApp Web.
 # La interfaz adapta el menú al rol, pero la autorización real la aplica la API.
 SECTIONS = [
-    Section("Panel", ft.Icons.DASHBOARD_OUTLINED, lambda s: DashboardScreen()),
-    Section("Libros", ft.Icons.MENU_BOOK_OUTLINED, lambda s: BooksScreen(), reader_label="Catálogo"),
-    Section("Registrar libro", ft.Icons.LIBRARY_ADD_OUTLINED, lambda s: BookFormScreen(), roles=(ROLE_ADMIN,)),
-    Section("Categorías", ft.Icons.CATEGORY_OUTLINED, lambda s: CategoriesScreen()),
-    Section("Préstamos", ft.Icons.ASSIGNMENT_OUTLINED, lambda s: LoansScreen(), reader_label="Mis préstamos"),
-    Section("Departamentos", ft.Icons.MAP_OUTLINED, lambda s: DepartmentsScreen()),
+    Section(
+        "Dashboard",
+        ft.Icons.HOME_OUTLINED,
+        lambda c: DashboardScreen(user_name=c.user.name, admin=c.user.is_admin, mobile=c.mobile),
+    ),
+    Section(
+        "Libros",
+        ft.Icons.MENU_BOOK_OUTLINED,
+        lambda c: BooksScreen(admin=c.user.is_admin, mobile=c.mobile),
+        reader_label="Catálogo",
+    ),
+    Section(
+        "Registrar libro",
+        ft.Icons.LIBRARY_ADD_OUTLINED,
+        lambda c: BookFormScreen(mobile=c.mobile),
+        roles=(ROLE_ADMIN,),
+    ),
+    Section("Categorías", ft.Icons.GRID_VIEW, lambda c: CategoriesScreen(admin=c.user.is_admin, mobile=c.mobile)),
+    Section(
+        "Préstamos",
+        ft.Icons.SWAP_HORIZ,
+        lambda c: LoansScreen(admin=c.user.is_admin, mobile=c.mobile),
+        reader_label="Mis préstamos",
+    ),
+    Section("Departamentos", ft.Icons.MAP_OUTLINED, lambda c: DepartmentsScreen(mobile=c.mobile)),
 ]
 
 
 class LibreApp:
-    """Controlador principal: sesión, navegación por rol, tema y servicios."""
+    """Controlador principal: sesión, navegación por rol, diseño responsive y tema."""
 
     def __init__(self, page: ft.Page):
         self.page = page
@@ -58,26 +85,39 @@ class LibreApp:
         self.services.client.on_unauthorized = self.on_session_expired
         self.session = SessionStore()
         self.prefs = ft.SharedPreferences()
-        self.body = ft.Container(expand=True, padding=16)
-        self.theme_button = ft.IconButton(icon=ft.Icons.DARK_MODE_OUTLINED, tooltip="Cambiar tema", on_click=self.toggle_theme)
+        self.body = ft.Container(expand=True)
+        self.user: Optional[User] = None
         self.sections: list[Section] = []
-        self.drawer: Optional[ft.NavigationDrawer] = None
+        self.section_index = 0
+        self.sidebar: Optional[Sidebar] = None
+        self.content_holder: Optional[ft.Container] = None
+        self.login_screen: Optional[LoginScreen] = None
+        self.view = "loading"
+        self.mobile = False
         self._logging_out = False
 
     async def start(self) -> None:
         page = self.page
         page.title = config.APP_NAME
+        page.padding = 0
+        page.spacing = 0
         saved_mode = await self.prefs.get(config.STORAGE_THEME_KEY)
         theme.apply_themes(page, ft.ThemeMode.DARK if saved_mode == "dark" else ft.ThemeMode.LIGHT)
-        self._sync_theme_icon()
+        self.mobile = theme.is_mobile(page.width)
+        page.on_resize = self.on_resize
         page.on_close = self.on_close
         page.add(ft.SafeArea(content=self.body, expand=True))
         await self.restore_session()
 
+    @property
+    def dark_mode(self) -> bool:
+        return self.page.theme_mode == ft.ThemeMode.DARK
+
     # ---- sesión -------------------------------------------------------
 
     async def restore_session(self) -> None:
-        self._set_chrome(user=None)
+        self._clear_chrome()
+        self.view = "loading"
         self._show(ft.Column([ft.Container(height=48), LoadingIndicator(message="Verificando sesión...")]))
         try:
             token = await self.session.load_token()
@@ -92,9 +132,11 @@ class LibreApp:
             # on_session_expired ya limpió la sesión y mostró el login.
             return
         except ApiError as error:
+            self.view = "error"
             self._show(
                 SessionErrorScreen(
                     message=f"{error.message} No es posible confirmar si tu sesión sigue activa.",
+                    mobile=self.mobile,
                     on_retry=self.restore_session,
                     on_logout=lambda: self.logout(saved_token=token),
                 )
@@ -122,21 +164,15 @@ class LibreApp:
         await self._clear_saved_token()
         self.show_login(notice=SESSION_EXPIRED_NOTICE)
 
-    async def confirm_logout(self, e) -> None:
-        async def accept(ev):
-            self.page.pop_dialog()
-            await self.logout()
-
-        self.page.show_dialog(
-            ft.AlertDialog(
-                modal=True,
-                title=ft.Text("Cerrar sesión"),
-                content=ft.Text("¿Quieres cerrar tu sesión en este dispositivo?"),
-                actions=[
-                    ft.TextButton(content="Cancelar", on_click=lambda ev: self.page.pop_dialog()),
-                    ft.FilledButton(content="Cerrar sesión", on_click=accept),
-                ],
-            )
+    async def confirm_logout(self, e=None) -> ft.AlertDialog:
+        if self.page.drawer:
+            await self.page.close_drawer()
+        return confirm_dialog(
+            self.page,
+            title="Cerrar sesión",
+            message="¿Quieres cerrar tu sesión en este dispositivo?",
+            confirm_text="Cerrar sesión",
+            on_confirm=self.logout,
         )
 
     async def logout(self, saved_token: Optional[str] = None) -> None:
@@ -160,88 +196,113 @@ class LibreApp:
     # ---- pantallas ----------------------------------------------------
 
     def show_login(self, notice: str = "") -> None:
-        self._set_chrome(user=None)
-        self._show(LoginScreen(services=self.services, on_success=self.on_login, notice=notice))
+        self.user = None
+        self.view = "login"
+        self._clear_chrome()
+        self.login_screen = LoginScreen(
+            services=self.services,
+            on_success=self.on_login,
+            on_toggle_theme=self.toggle_theme,
+            notice=notice,
+            mobile=self.mobile,
+            dark_mode=self.dark_mode,
+        )
+        self._show(self.login_screen)
 
-    def show_shell(self, user: User) -> None:
+    def show_shell(self, user: User, index: int = 0) -> None:
+        self.user = user
+        self.view = "shell"
         self.sections = [s for s in SECTIONS if user.role in s.roles]
-        self._set_chrome(user)
-        self.show_section(0)
+        self._build_shell(index)
+
+    def _build_shell(self, index: int) -> None:
+        """Escritorio/tablet: menú lateral fijo. Móvil: barra navy y menú desplegable."""
+        user = self.user
+        self.content_holder = ft.Container(expand=True, padding=theme.content_padding(self.page.width))
+        self.sidebar = Sidebar(
+            labels=[s.label_for(user.role) for s in self.sections],
+            icons=[s.icon for s in self.sections],
+            selected_index=index,
+            user_name=user.name,
+            user_email=user.email or "",
+            role_label=ROLE_LABELS.get(user.role, user.role),
+            dark_mode=self.dark_mode,
+            fill_height=not self.mobile,
+            on_select=self.on_select_section,
+            on_logout=self.confirm_logout,
+            on_toggle_theme=self.toggle_theme,
+        )
+        if self.mobile:
+            self.page.appbar = mobile_top_bar(self.open_drawer, self.toggle_theme, self.dark_mode)
+            self.page.drawer = ft.NavigationDrawer(bgcolor=theme.Palette.NAVY, controls=[self.sidebar])
+            self.body.content = self.content_holder
+        else:
+            self.page.appbar = None
+            self.page.drawer = None
+            self.body.content = ft.Row(
+                expand=True,
+                spacing=0,
+                vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[self.sidebar, self.content_holder],
+            )
+        self.show_section(index)
 
     def show_section(self, index: int) -> None:
-        if self.drawer:
-            self.drawer.selected_index = index
-        self._show(self.sections[index].factory(self.services))
+        self.section_index = index
+        if self.sidebar:
+            self.sidebar.select(index)
+        context = ScreenContext(services=self.services, user=self.user, mobile=self.mobile)
+        self.content_holder.content = self.sections[index].factory(context)
+        self.page.update()
+
+    def nav_labels(self) -> list[str]:
+        """Etiquetas visibles del menú (las usan las pruebas)."""
+        return [item.label for item in self.sidebar.items] if self.sidebar else []
+
+    async def on_select_section(self, index: int) -> None:
+        self.show_section(index)
+        if self.page.drawer:
+            await self.page.close_drawer()
+
+    async def open_drawer(self, e=None) -> None:
+        await self.page.show_drawer()
 
     def _show(self, control: ft.Control) -> None:
         self.body.content = control
         self.page.update()
 
-    def _set_chrome(self, user: Optional[User]) -> None:
-        """AppBar y menú lateral: solo existen con una sesión iniciada."""
-        if user is None:
-            self.drawer = None
-            self.page.drawer = None
-            self.page.appbar = ft.AppBar(title=ft.Text(config.APP_NAME), actions=[self.theme_button])
-            return
+    def _clear_chrome(self) -> None:
+        self.page.appbar = None
+        self.page.drawer = None
+        self.sidebar = None
+        self.content_holder = None
 
-        self.drawer = ft.NavigationDrawer(
-            selected_index=0,
-            on_change=self.on_drawer_change,
-            controls=[
-                ft.Container(
-                    padding=ft.Padding.only(left=28, top=16, right=16, bottom=12),
-                    content=ft.Column(
-                        spacing=2,
-                        controls=[
-                            ft.Text(config.APP_NAME, size=20, weight=ft.FontWeight.BOLD),
-                            ft.Text(user.name, weight=ft.FontWeight.W_600),
-                            ft.Text(user.email or "", size=12),
-                            ft.Container(
-                                margin=ft.Margin.only(top=6),
-                                padding=ft.Padding.symmetric(horizontal=8, vertical=2),
-                                border_radius=12,
-                                border=ft.Border.all(1, theme.INFO),
-                                content=ft.Text(ROLE_LABELS.get(user.role, user.role), size=12, color=theme.INFO),
-                            ),
-                        ],
-                    ),
-                ),
-                ft.Divider(),
-                *[ft.NavigationDrawerDestination(label=s.label_for(user.role), icon=s.icon) for s in self.sections],
-                ft.Divider(),
-                ft.Container(
-                    padding=ft.Padding.symmetric(horizontal=16),
-                    content=ft.TextButton(content="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=self.confirm_logout),
-                ),
-            ],
-        )
-        self.page.drawer = self.drawer
-        self.page.appbar = ft.AppBar(
-            leading=ft.IconButton(icon=ft.Icons.MENU, tooltip="Menú", on_click=self.open_drawer),
-            title=ft.Text(config.APP_NAME),
-            actions=[self.theme_button],
-        )
+    # ---- diseño responsive y tema -------------------------------------
 
-    async def open_drawer(self, e) -> None:
-        await self.page.show_drawer()
+    def on_resize(self, e=None) -> None:
+        mobile = theme.is_mobile(self.page.width)
+        if mobile != self.mobile:
+            self.mobile = mobile
+            if self.view == "shell":
+                self._build_shell(self.section_index)
+                return
+            if self.view == "login" and self.login_screen:
+                self.login_screen.set_mobile(mobile)
+        if self.view == "shell" and self.content_holder:
+            self.content_holder.padding = theme.content_padding(self.page.width)
+            self.content_holder.update()
 
-    async def on_drawer_change(self, e) -> None:
-        self.show_section(self.drawer.selected_index)
-        await self.page.close_drawer()
-
-    # ---- tema ---------------------------------------------------------
-
-    async def toggle_theme(self, e) -> None:
-        dark = self.page.theme_mode != ft.ThemeMode.DARK
+    async def toggle_theme(self, e=None) -> None:
+        dark = not self.dark_mode
         self.page.theme_mode = ft.ThemeMode.DARK if dark else ft.ThemeMode.LIGHT
-        self._sync_theme_icon()
-        self.page.update()
+        if self.view == "shell":
+            self._build_shell(self.section_index)
+        elif self.view == "login" and self.login_screen:
+            self.login_screen._theme_button.icon = ft.Icons.LIGHT_MODE_OUTLINED if dark else ft.Icons.DARK_MODE_OUTLINED
+            self.page.update()
+        else:
+            self.page.update()
         await self.prefs.set(config.STORAGE_THEME_KEY, "dark" if dark else "light")
-
-    def _sync_theme_icon(self) -> None:
-        dark = self.page.theme_mode == ft.ThemeMode.DARK
-        self.theme_button.icon = ft.Icons.LIGHT_MODE_OUTLINED if dark else ft.Icons.DARK_MODE_OUTLINED
 
     async def on_close(self, e) -> None:
         await self.services.client.close()
