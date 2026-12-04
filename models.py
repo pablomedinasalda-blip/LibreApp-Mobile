@@ -177,7 +177,7 @@ class Department:
     id: int
     name: str
     description: Optional[str] = None
-    capital: Any = None
+    capital: Optional[str] = None
     municipalities: Optional[int] = None
     population: Optional[int] = None
     surface: Optional[float] = None

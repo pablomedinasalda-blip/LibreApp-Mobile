@@ -21,6 +21,18 @@
             "env": {
                 "LIBREAPP_API_URL": "http://127.0.0.1:8000/api/v1"
             }
+        },
+        {
+            "name": "LibreApp: API local Docker (127.0.0.1:8080)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "env": {
+                "LIBREAPP_API_URL": "http://127.0.0.1:8080/api/v1"
+            }
         }
     ]
 }

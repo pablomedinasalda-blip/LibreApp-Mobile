@@ -9,7 +9,9 @@ import os
 APP_NAME = "LibreApp"
 
 PRODUCTION_API_URL = "https://libreapp.website/api/v1"
+# Backend local: `php artisan serve` (8000) o `compose.local.yaml` de Docker (8080).
 LOCAL_API_URL = "http://127.0.0.1:8000/api/v1"
+LOCAL_DOCKER_API_URL = "http://127.0.0.1:8080/api/v1"
 
 API_BASE_URL = os.getenv("LIBREAPP_API_URL", PRODUCTION_API_URL).rstrip("/")
 

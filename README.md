@@ -4,7 +4,36 @@ Aplicación móvil de **LibreApp — Biblioteca Virtual**, desarrollada en **Pyt
 
 La app no tiene base de datos propia: todos los datos se leen y escriben a través de la **API REST v1** del backend Laravel de LibreApp. Por eso, los cambios hechos en el móvil se ven en la web y viceversa.
 
-> **Estado actual (Fase 1):** hay una base técnica ejecutable con navegación (`NavigationDrawer`), tema claro/oscuro, cliente HTTP central, modelos, validaciones y servicios por entidad. La pantalla de inicio permite **probar la conexión real con la API**. Los módulos funcionales (login, libros, categorías, préstamos, dashboard y departamentos) aún **no están implementados**. Sus pantallas lo indican de forma explícita y no muestran datos ficticios.
+> **Estado actual:** hay una base técnica ejecutable con navegación (`NavigationDrawer`), tema claro/oscuro, cliente HTTP central, modelos, validaciones y servicios por entidad. La pantalla de inicio permite **probar la conexión real con la API**. Los módulos funcionales (login, libros, categorías, préstamos, dashboard y departamentos) aún **no están implementados**. Sus pantallas lo indican de forma explícita y no muestran datos ficticios.
+
+## Proyectos y arquitectura
+
+LibreApp se compone de dos repositorios independientes, cada uno con su propio historial Git:
+
+| Proyecto | Repositorio | Carpeta local de trabajo |
+|---|---|---|
+| Backend web y API (Laravel 12) | [pablomedinasalda-blip/LibreApp](https://github.com/pablomedinasalda-blip/LibreApp) | `~/Documents/LibreApp-Web` |
+| Aplicación móvil (Python + Flet) | [pablomedinasalda-blip/LibreApp-Mobile](https://github.com/pablomedinasalda-blip/LibreApp-Mobile) (privado) | `~/Documents/LibreApp-Mobile` |
+
+Ningún proyecto contiene al otro: no hay submódulos ni código del backend en este repositorio.
+
+```text
+┌─────────────────────┐   HTTPS + JSON (API REST v1)     ┌───────────────────────────┐
+│  LibreApp Mobile    │ ───────────────────────────────▶ │  LibreApp (Laravel 12)    │
+│  Flet · services/   │   Authorization: Bearer <token>  │  /api/v1 · Sanctum        │
+│  ApiClient (httpx)  │ ◀─────────────────────────────── │  Policies · Form Requests │
+└─────────────────────┘                                  └─────────────┬─────────────┘
+                                                                       │
+┌─────────────────────┐   Navegador (Blade, sesión web)                │
+│  LibreApp Web       │ ─────────────────────────────▶  misma base de datos (TiDB / MySQL)
+└─────────────────────┘
+```
+
+- La app móvil **no tiene base de datos**: todo lo que muestra o guarda pasa por la API, así que la web y el móvil trabajan sobre los mismos registros.
+- **Autenticación:** `POST /login` devuelve un token Sanctum (7 días) que se envía como `Authorization: Bearer <token>`. `POST /logout` lo revoca.
+- **Formato:** las peticiones envían `Accept: application/json` y cuerpo JSON (multipart solo para portadas de libros).
+- **Autoridad:** el backend aplica permisos (`admin` / `reader`) y reglas de negocio. La app solo refleja sus respuestas.
+- **Altas de usuarios:** la API no tiene endpoint de registro. Los usuarios se crean desde la web.
 
 ## Tecnologías
 
@@ -63,7 +92,12 @@ La URL de la API se define en un solo lugar: [`config.py`](config.py). Por defec
 https://libreapp.website/api/v1
 ```
 
-Para usar el backend local (`php artisan serve`), define la variable de entorno `LIBREAPP_API_URL` antes de ejecutar la app:
+Para usar un backend local, define la variable de entorno `LIBREAPP_API_URL` antes de ejecutar la app:
+
+| Backend local | URL de la API |
+|---|---|
+| `php artisan serve` | `http://127.0.0.1:8000/api/v1` |
+| Docker (`compose.local.yaml` del backend) | `http://127.0.0.1:8080/api/v1` |
 
 ```bash
 # Linux
@@ -111,6 +145,40 @@ flet run --web        # en el navegador
 4. Pulsa **F5** y elige una configuración:
    - **LibreApp: API producción**
    - **LibreApp: API local (127.0.0.1:8000)**
+   - **LibreApp: API local Docker (127.0.0.1:8080)**
+
+## Ejecutar ambos proyectos en desarrollo
+
+Por defecto la app móvil usa la API de producción, así que **no es necesario levantar el backend** para desarrollar. Para trabajar con un backend local, el repositorio web documenta su instalación en su propio README. En resumen:
+
+**Opción A — Docker** (requiere Docker y Docker Compose):
+
+```bash
+cd ~/Documents/LibreApp-Web
+cp .env.docker.example .env.docker     # completar APP_KEY y contraseñas locales
+docker compose -f compose.local.yaml up -d --build
+# API disponible en http://127.0.0.1:8080/api/v1
+```
+
+**Opción B — PHP nativo** (requiere PHP 8.2, Composer, Node.js y MySQL):
+
+```bash
+cd ~/Documents/LibreApp-Web
+composer install && npm install && npm run build
+cp .env.example .env && php artisan key:generate
+php artisan migrate
+php artisan serve                       # API en http://127.0.0.1:8000/api/v1
+```
+
+Después, en otra terminal:
+
+```bash
+cd ~/Documents/LibreApp-Mobile
+source .venv/bin/activate
+LIBREAPP_API_URL=http://127.0.0.1:8080/api/v1 python main.py   # o :8000 según la opción
+```
+
+La base de datos local empieza vacía: hay que crear al menos un usuario `admin` y otro `reader` desde la web local para probar el login.
 
 ## Estructura del proyecto
 
@@ -137,7 +205,7 @@ LibreApp-Mobile/
 └── .vscode/                   # Configuración de ejecución en VS Code
 ```
 
-### Arquitectura
+### Capas de la app
 
 - **Vista (`ui/`)**: pantallas y controles Flet. Nunca hacen HTTP directamente.
 - **Servicios (`services/`)**: un servicio por entidad. Todos comparten un único `ApiClient`.
@@ -164,12 +232,31 @@ LibreApp-Mobile/
 - Antes de hacer commit, revisa `git status` y no incluyas `.env`, tokens ni credenciales.
 - Los mensajes de commit se escriben en español y en modo descriptivo.
 
-## Limitaciones conocidas de la API
+## Contrato de la API y limitaciones conocidas
 
-Detectadas al revisar el backend y la API de producción:
+Contrato verificado contra el código del backend (`main` en `ae60a7d`, 2026-12-02) y contra la API de producción (2026-12-04).
 
-- **Autores:** no existe el endpoint `/authors`. Para crear un libro se necesita `author_id`, y los autores solo se conocen a través de los libros ya existentes.
-- **Token inválido en producción:** `GET /me` con un token inválido responde **500 "Server Error"** en vez de 401 (verificado el 2026-12-04). Hay que revisarlo en el backend para que la app pueda distinguir una sesión vencida de una caída del servidor.
+### Endpoints (`/api/v1`)
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| POST | `/login` | Público (5 intentos/minuto) |
+| GET | `/departamentos` | Público |
+| POST | `/logout` · GET `/me` · GET `/resumen` | Autenticado |
+| GET / POST | `/books` | Autenticado · crear solo `admin` |
+| GET / PUT / PATCH / DELETE | `/books/{id}` | Lector solo ve libros activos · escritura `admin` |
+| GET / POST | `/categories` | Autenticado · crear solo `admin` |
+| GET / PUT / PATCH / DELETE | `/categories/{id}` | Escritura `admin` |
+| GET / POST | `/loans` | Autenticado · el lector solo ve los suyos |
+| GET / PUT / PATCH / DELETE | `/loans/{id}` | `admin` o propietario |
+| POST | `/loans/{id}/approve` · `/reject` · `/return` | `admin` |
+
+### Limitaciones y diferencias detectadas
+
+- **Autores:** no existe `/authors` en la API (producción responde 404). La gestión de autores solo está en la web. Para crear un libro se necesita `author_id`, y desde el móvil los autores solo se conocen a través de los libros ya existentes (`author: {id, name}`).
+- **Registro de usuarios:** no hay endpoint de registro; los campos `documento` y `telefono` del usuario no se exponen en la API.
+- **Token inválido en producción:** `GET /me` con un token inválido responde **500 "Server Error"** en lugar de 401 (verificado el 2026-12-04). Hay que revisarlo en el backend para que la app pueda distinguir una sesión vencida de una caída del servidor.
+- **Fechas:** `loan_date`, `due_date` y `return_date` se serializan como fecha-hora ISO (`AAAA-MM-DDT00:00:00.000000Z`), no como `AAAA-MM-DD`.
 - **Errores de reglas de préstamo:** devuelven **422**, no 409:
   - máximo 3 préstamos: `errors.loan`;
   - libro no disponible: `errors.book_id` o `errors.book`;
@@ -179,7 +266,7 @@ Detectadas al revisar el backend y la API de producción:
   - eliminar un préstamo que no está pendiente o rechazado;
   - eliminar una categoría con libros;
   - eliminar un libro con préstamos.
-- **Login inválido:** devuelve 422 solo con `message`, sin errores por campo. Está limitado a 5 intentos por minuto (429).
-- **Estado `overdue`:** no se encontró en el backend ningún proceso que cambie un préstamo a `overdue`; solo se consulta.
-- **Filtros de préstamos:** no hay filtros por fecha en `/loans`. Habrá que filtrar en el cliente sobre datos descargados.
-- **Portadas:** la subida de portada usa multipart. Al editar, PHP no procesa multipart en `PUT`/`PATCH`, así que habrá que verificar el envío con `POST` + `_method=PATCH`.
+- **Login inválido:** devuelve 422 solo con `message`, sin errores por campo. Si faltan campos, sí devuelve `errors` por campo.
+- **Estado `overdue`:** el backend no tiene ningún proceso que cambie un préstamo a `overdue`; solo lo consulta.
+- **Listados:** `/books` y `/loans` se ordenan por más recientes y `/categories` por nombre. No hay parámetros de ordenación ni filtros por fecha, así que ordenar y filtrar por fecha se hace en el cliente sobre los datos descargados.
+- **Portadas:** la subida usa multipart. Al editar, PHP no procesa multipart en `PUT`/`PATCH`, así que habrá que verificar el envío con `POST` + `_method=PATCH`.
