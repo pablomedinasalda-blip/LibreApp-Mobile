@@ -27,7 +27,6 @@ class Palette:
     NAVY_DEEP = "#10213b"
     BLUE = "#294c72"
     GOLD = "#d9a441"
-    GOLD_HOVER = "#c18d2d"
     GOLD_SOFT = "#fdf5e5"
     GOLD_TEXT = "#b88627"
     BG = "#f4f6fa"
@@ -115,9 +114,6 @@ class Breakpoint:
 
 
 SIDEBAR_WIDTH = 270
-CONTENT_MAX_WIDTH = 1500
-LOGIN_CARD_MAX_WIDTH = 460
-MIN_TOUCH_TARGET = 46
 
 
 class Shadow:

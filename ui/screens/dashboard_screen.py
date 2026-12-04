@@ -7,7 +7,7 @@ los gráficos muestran su estado vacío.
 """
 
 from dataclasses import field
-from typing import Callable, Optional
+from typing import Callable
 
 import flet as ft
 

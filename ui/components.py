@@ -19,14 +19,6 @@ def page_title(value: str, size: int = Size.PAGE_TITLE) -> ft.Text:
     return ft.Text(value, size=size, weight=ft.FontWeight.W_800, color=theme.TITLE)
 
 
-def section_title(value: str) -> ft.Text:
-    return ft.Text(value, size=Size.SECTION, weight=ft.FontWeight.W_800, color=theme.TITLE)
-
-
-def body_text(value: str, **kwargs) -> ft.Text:
-    return ft.Text(value, size=Size.BODY, color=theme.TEXT, **kwargs)
-
-
 def muted_text(value: str, size: int = Size.SMALL, **kwargs) -> ft.Text:
     return ft.Text(value, size=size, color=theme.MUTED, **kwargs)
 
@@ -262,66 +254,6 @@ class InfoNotice(ft.Container):
         self.content = notice.content
         for attr in ("padding", "bgcolor", "border", "border_radius", "shadow"):
             setattr(self, attr, getattr(notice, attr))
-
-
-@ft.control
-class PendingScreen(ft.Column):
-    """Pantalla de un módulo aún no implementado, con la estructura de la web.
-
-    No muestra datos ficticios: solo el encabezado de la sección, un aviso y
-    los endpoints de la API que usará el módulo.
-    """
-
-    title: str = ""
-    subtitle: str = ""
-    icon: ft.IconData = ft.Icons.CONSTRUCTION
-    description: str = ""
-    endpoints: list[str] | None = None
-    mobile: bool = False
-    show_header: bool = True
-    # Contenido opcional de la sección (por ejemplo, el banner de bienvenida).
-    lead: list[ft.Control] | None = field(default=None, metadata={"skip": True})
-
-    def init(self):
-        self.spacing = Space.XL if not self.mobile else Space.L
-        self.scroll = ft.ScrollMode.AUTO
-        self.expand = True
-        # Encabezados, banners y tarjetas ocupan todo el ancho, como en la web.
-        self.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
-        endpoint_rows = [
-            ft.Row(
-                spacing=Space.S,
-                controls=[
-                    ft.Icon(ft.Icons.CIRCLE, size=6, color=Palette.GOLD),
-                    ft.Text(e, size=Size.SMALL, font_family="monospace", color=theme.TEXT, selectable=True),
-                ],
-            )
-            for e in self.endpoints or []
-        ]
-        self.controls = [
-            *([PageHeader(title=self.title, subtitle=self.subtitle, mobile=self.mobile)] if self.show_header else []),
-            *(self.lead or []),
-            InfoNotice(icon=self.icon, title="Módulo en desarrollo", message=self.description, mobile=self.mobile),
-            *(
-                [
-                    card(
-                        ft.Column(
-                            spacing=Space.S,
-                            controls=[
-                                ft.Text("Endpoints de la API", size=Size.BODY, weight=ft.FontWeight.W_800, color=theme.TITLE),
-                                *endpoint_rows,
-                            ],
-                        ),
-                        mobile=self.mobile,
-                    )
-                ]
-                if endpoint_rows
-                else []
-            ),
-        ]
-
-
-# ------------------------------------------------------- menú y navegación
 
 
 @ft.control

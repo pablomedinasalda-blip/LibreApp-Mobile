@@ -5,7 +5,6 @@ Las reglas de negocio las decide el backend; aquí se muestran sus resultados y
 avisos: máximo 3 préstamos activos o vencidos, vencidos, disponibilidad.
 """
 
-from typing import Optional
 
 import flet as ft
 
@@ -14,7 +13,7 @@ from models import Book, Loan, LoanEvent
 from services.api_client import ApiError
 from services.pagination import fetch_all
 from ui import theme
-from ui.components import StatusBadge, card, confirm_dialog, muted_text, primary_button, secondary_button, text_field
+from ui.components import StatusBadge, card, confirm_dialog, muted_text, primary_button, text_field
 from ui.formatting import days_until, due_label, format_date, format_datetime
 from ui.screens.base import Screen
 from ui.theme import LOAN_STATUS_LABELS, Palette, Size, Space

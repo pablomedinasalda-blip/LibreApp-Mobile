@@ -13,7 +13,6 @@ Uso (desde la raíz del proyecto, con el entorno virtual activado):
     python tests/prueba_flujo_autenticacion.py
 """
 
-import asyncio
 import json
 import sys
 import traceback

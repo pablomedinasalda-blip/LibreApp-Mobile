@@ -7,7 +7,6 @@
   activos. Desde el detalle solicita préstamos.
 """
 
-from typing import Optional
 
 import flet as ft
 

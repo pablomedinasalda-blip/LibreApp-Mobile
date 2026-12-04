@@ -5,7 +5,6 @@ a API Colombia directamente. El endpoint devuelve todos los departamentos
 (33), así que la búsqueda y la ordenación se hacen sobre esos datos.
 """
 
-from typing import Optional
 
 import flet as ft
 
@@ -16,7 +15,7 @@ from ui.components import card, muted_text
 from ui.formatting import format_number
 from ui.screens.base import Screen
 from ui.theme import Palette, Size, Space
-from ui.widgets import Column, chip, detail_row, select_field, state_view
+from ui.widgets import chip, detail_row, select_field, state_view
 
 SORTS = {
     "name": ("Nombre (A-Z)", lambda d: d.name.lower(), False),

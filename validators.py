@@ -6,7 +6,6 @@ devuelve ``None`` si el valor es válido o un mensaje de error en español.
 """
 
 import re
-from datetime import date
 from typing import Optional
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -23,12 +22,6 @@ def required(value: Optional[str], label: str = "Este campo") -> Optional[str]:
 def max_length(value: Optional[str], limit: int, label: str = "Este campo") -> Optional[str]:
     if value and len(value) > limit:
         return f"{label} no puede superar {limit} caracteres."
-    return None
-
-
-def min_length(value: Optional[str], limit: int, label: str = "Este campo") -> Optional[str]:
-    if value and len(value.strip()) < limit:
-        return f"{label} debe tener al menos {limit} caracteres."
     return None
 
 
@@ -66,12 +59,6 @@ def isbn(value: Optional[str]) -> Optional[str]:
 def slug(value: Optional[str]) -> Optional[str]:
     if value and not SLUG_PATTERN.match(value.strip()):
         return "El slug solo admite minúsculas, números y guiones."
-    return None
-
-
-def date_not_after(value: Optional[date], limit: date, label: str = "La fecha") -> Optional[str]:
-    if value and value > limit:
-        return f"{label} no puede ser posterior a {limit.isoformat()}."
     return None
 
 

@@ -10,7 +10,6 @@ from typing import Any, Generic, Optional, TypeVar
 ROLE_ADMIN = "admin"
 ROLE_READER = "reader"
 
-LOAN_STATUSES = ("pending", "active", "overdue", "returned", "rejected")
 
 
 @dataclass

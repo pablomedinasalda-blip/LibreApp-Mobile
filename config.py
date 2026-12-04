@@ -9,9 +9,7 @@ import os
 APP_NAME = "LibreApp"
 
 PRODUCTION_API_URL = "https://libreapp.website/api/v1"
-# Backend local: `php artisan serve` (8000) o `compose.local.yaml` de Docker (8080).
-LOCAL_API_URL = "http://127.0.0.1:8000/api/v1"
-LOCAL_DOCKER_API_URL = "http://127.0.0.1:8080/api/v1"
+# Backend local: LIBREAPP_API_URL=http://127.0.0.1:8000/api/v1 (php artisan serve) o :8080 (Docker).
 
 API_BASE_URL = os.getenv("LIBREAPP_API_URL", PRODUCTION_API_URL).rstrip("/")
 
@@ -24,8 +22,7 @@ API_TIMEOUT = float(os.getenv("LIBREAPP_API_TIMEOUT", "15"))
 # Nombre del dispositivo enviado en POST /login (campo device_name).
 DEVICE_NAME = "libreapp-mobile"
 
-# Paginación de la API: 15 por defecto, máximo 100.
-DEFAULT_PER_PAGE = 15
+# Máximo de registros por página que acepta la API (por defecto envía 15).
 MAX_PER_PAGE = 100
 
 # Claves de almacenamiento local: el token va en almacenamiento seguro y el tema en SharedPreferences.

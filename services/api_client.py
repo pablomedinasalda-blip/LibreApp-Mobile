@@ -132,9 +132,6 @@ class ApiClient:
     async def post(self, path: str, json: Optional[dict[str, Any]] = None, **kwargs) -> dict[str, Any]:
         return await self.request("POST", path, json=json, **kwargs)
 
-    async def put(self, path: str, json: Optional[dict[str, Any]] = None, **kwargs) -> dict[str, Any]:
-        return await self.request("PUT", path, json=json, **kwargs)
-
     async def patch(self, path: str, json: Optional[dict[str, Any]] = None, **kwargs) -> dict[str, Any]:
         return await self.request("PATCH", path, json=json, **kwargs)
 

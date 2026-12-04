@@ -8,7 +8,7 @@ from services.api_client import ApiError
 from ui import theme
 from ui.components import card, confirm_dialog, primary_button, text_field
 from ui.screens.base import Screen
-from ui.theme import Palette, Size, Space
+from ui.theme import Palette, Size
 from ui.widgets import Column, DataTableView, SearchField, search_text, form_dialog, icon_action, section_header
 
 
