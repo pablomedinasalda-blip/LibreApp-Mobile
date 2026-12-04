@@ -196,6 +196,8 @@ async def run(with_web: bool) -> int:
             if report.check("la API ve la categoría creada en la web", web_category.total == 1):
                 created["web_category"] = web_category.items[0]
                 report.check("el lector también la ve", (await reader.categories.list(search=name)).total == 1)
+    except EOFError:
+        report.check("confirmación del paso en la web", False, "no se recibió la confirmación")
     except ApiError as error:
         report.error("petición a la API", error)
     except httpx.HTTPError as error:
