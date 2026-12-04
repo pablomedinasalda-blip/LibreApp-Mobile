@@ -70,7 +70,7 @@ class LoansScreen(Screen):
             self._category = select_field("Categoría", [("all", "Todas las categorías")], "all", on_change=self._apply, width=220)
             self._user = select_field("Usuario", [("all", "Todos los usuarios")], "all", on_change=self._apply, width=240)
             filters += [self._category, self._user]
-        columns = [Column("ID", "id", numeric=True)]
+        columns = [Column("N.º", "id", numeric=True)]
         if self.is_admin:
             columns.append(Column("Usuario"))
         columns += [
@@ -169,7 +169,7 @@ class LoansScreen(Screen):
         due = format_date(loan.due_date)
         if loan.status in ("active", "overdue"):
             due = f"{due}\n{due_label(loan.due_date)}"
-        cells = [ft.Text(f"#{loan.id}", size=Size.SMALL)]
+        cells = [ft.Text(str(self._table.row_number(loan)), size=Size.SMALL)]
         if self.is_admin:
             cells.append(ft.Text(loan.user.name if loan.user else "—", size=Size.SMALL, weight=ft.FontWeight.W_600))
         cells += [

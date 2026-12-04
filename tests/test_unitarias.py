@@ -153,3 +153,13 @@ async def test_filtros_de_prestamos_y_portada_multipart():
     assert b'name="_method"' in request.content and b"PATCH" in request.content and b'name="active"\r\n\r\n0' in request.content
     assert request.extensions["timeout"]["read"] == 60.0  # la portada tiene más margen
     assert captured[0].extensions["timeout"]["read"] == 15.0  # las peticiones JSON usan el tiempo normal
+
+
+def test_numero_de_fila_continua_entre_paginas():
+    from ui.widgets import DataTableView
+
+    tabla = DataTableView(columns_spec=[], fetch=None, row_cells=None)
+    # El id interno puede saltar (TiDB asigna por bloques); la tabla muestra la posición.
+    a, b = Loan(id=1, book_id=1, user_id=1, status="active"), Loan(id=2030001, book_id=1, user_id=1, status="active")
+    tabla.result = PaginatedResult(items=[a, b], current_page=2, last_page=2, per_page=15, total=17)
+    assert [tabla.row_number(a), tabla.row_number(b)] == [16, 17]

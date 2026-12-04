@@ -246,6 +246,11 @@ class DataTableView(ft.Column):
         if getattr(self, "mounted", False):
             super().update()
 
+    def row_number(self, item) -> int:
+        """Número consecutivo de la fila en el listado (no el id interno, que en TiDB salta por bloques)."""
+        r = self.result
+        return (r.current_page - 1) * r.per_page + r.items.index(item) + 1
+
     async def reload(self, reset_page: bool = False):
         if reset_page:
             self.page_number = 1
