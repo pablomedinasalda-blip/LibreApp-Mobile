@@ -14,6 +14,7 @@ from services.api_client import (
     ForbiddenError,
     NotFoundError,
     ServerError,
+    ServiceUnavailableError,
     TooManyRequestsError,
     UnauthorizedError,
     ValidationError,
@@ -155,6 +156,119 @@ async def test_filtros_de_prestamos_y_portada_multipart():
     assert captured[0].extensions["timeout"]["read"] == 15.0  # las peticiones JSON usan el tiempo normal
 
 
+
+async def test_error_conexion_reporta_monitoreo():
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mobile-errors"):
+            captured.append(request)
+            return httpx.Response(202, json={"message": "Event received."})
+
+        raise httpx.ConnectError("sin red", request=request)
+
+    client = ApiClient(
+        base_url="http://api/api/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    client.set_token("token-de-prueba")
+
+    with pytest.raises(ConnectionFailedError):
+        await client.get("/books")
+
+    assert len(captured) == 1
+    report = captured[0]
+    assert report.url.path == "/api/v1/mobile-errors"
+    assert report.headers["Authorization"] == "Bearer token-de-prueba"
+    assert report.content == b'{"event_type":"network_error","method":"GET"}'
+
+    await client.close()
+
+
+async def test_timeout_reporta_monitoreo():
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mobile-errors"):
+            captured.append(request)
+            return httpx.Response(202, json={"message": "Event received."})
+
+        raise httpx.ReadTimeout("tiempo agotado", request=request)
+
+    client = ApiClient(
+        base_url="http://api/api/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    client.set_token("token-de-prueba")
+
+    with pytest.raises(Exception) as error:
+        await client.get("/books")
+
+    assert type(error.value).__name__ == "RequestTimeoutError"
+    assert len(captured) == 1
+    report = captured[0]
+    assert report.url.path == "/api/v1/mobile-errors"
+    assert report.headers["Authorization"] == "Bearer token-de-prueba"
+    assert report.content == b'{"event_type":"timeout","method":"GET"}'
+
+    await client.close()
+
+
+async def test_error_500_reporta_monitoreo_sin_exponer_datos():
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/mobile-errors"):
+            captured.append(request)
+            return httpx.Response(202, json={"message": "Event received."})
+
+        return httpx.Response(
+            503,
+            json={"message": "Error interno", "password": "dato-privado"},
+        )
+
+    client = ApiClient(
+        base_url="http://api/api/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    client.set_token("token-de-prueba")
+
+    with pytest.raises(ServiceUnavailableError):
+        await client.get("/books")
+
+    assert len(captured) == 1
+
+    report = captured[0]
+
+    assert report.method == "POST"
+    assert report.url.path == "/api/v1/mobile-errors"
+    assert report.headers["Authorization"] == "Bearer token-de-prueba"
+    assert report.read() == b'{"event_type":"http_error","method":"GET","status":503}'
+    assert b"password" not in report.content
+    assert b"token-de-prueba" not in report.content
+
+    await client.close()
+
+
+async def test_error_500_sin_sesion_no_envia_reporte():
+    captured = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(500, json={"message": "Error"})
+
+    client = ApiClient(
+        base_url="http://api/api/v1",
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(ServerError):
+        await client.get("/books")
+
+    assert len(captured) == 1
+    assert captured[0].url.path == "/api/v1/books"
+
+    await client.close()
 def test_numero_de_fila_continua_entre_paginas():
     from ui.widgets import DataTableView
 

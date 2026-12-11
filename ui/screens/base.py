@@ -1,3 +1,4 @@
+
 """Base de las pantallas funcionales: acceso a servicios, usuario, diseño y mensajes."""
 
 from dataclasses import field
@@ -6,19 +7,19 @@ import flet as ft
 
 from models import User
 from services import Services
+from services.local_database import LocalDatabase
 from ui.components import PageHeader, show_message
 from ui.theme import Space
 
 
 @ft.control
 class Screen(ft.Column):
-    """Pantalla con desplazamiento vertical y estructura de la web (encabezado + contenido).
-
-    Las subclases implementan ``build_content()`` y, si cargan datos, ``load()``.
-    """
+    """Pantalla con desplazamiento vertical y estructura de la web."""
 
     services: Services | None = field(default=None, metadata={"skip": True})
     user: User | None = field(default=None, metadata={"skip": True})
+    local_db: LocalDatabase | None = field(default=None, metadata={"skip": True})
+
     mobile: bool = False
 
     title: str = ""
@@ -32,7 +33,13 @@ class Screen(ft.Column):
         self.controls = [*self.header(), *self.build_content()]
 
     def header(self) -> list[ft.Control]:
-        return [PageHeader(title=self.title, subtitle=self.subtitle, mobile=self.mobile)] if self.title else []
+        return [
+            PageHeader(
+                title=self.title,
+                subtitle=self.subtitle,
+                mobile=self.mobile,
+            )
+        ] if self.title else []
 
     def build_content(self) -> list[ft.Control]:
         return []
@@ -45,7 +52,8 @@ class Screen(ft.Column):
         self.mounted = False
 
     def update(self):
-        # Las cargas son asíncronas: si el usuario cambió de sección, no se actualiza.
+        # Las cargas son asíncronas: si el usuario cambió de sección,
+        # no se actualiza una pantalla que ya no está montada.
         if getattr(self, "mounted", False):
             super().update()
 
